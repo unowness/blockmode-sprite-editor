@@ -2533,25 +2533,15 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
   }
   /* A canvas past the browser's limit takes every call and stays blank, and toBlob then hands
      back null: this export used to end in an exception nobody saw, and no file. A 64 x 64 canvas
-     at 16x is 13952 x 22528, past Chrome's wall, and so is the full 128 x 128 at 8x. So the
-     browser is asked first (canvasHolds, with the sprite sheet below), and a size it cannot hold
-     is refused with the one thing that helps: the nearest Scale it can. The limit is asked for
-     and not looked up, because a PNG may be as large as this browser allows - 8 x 128 at 16x is
-     45056 px tall and Chrome saves it, where a table kept safe for every browser would say no. */
-  function pngTooBig(d,W,H){
-    var s=scalesBelow(ui.scale),i,M,say='This PNG would be '+W+' × '+H+' px — too large for this browser to build.';
-    for(i=0;i<s.length;i++){
-      M=imgMetrics(IMG_PX*s[i]);
-      if(canvasHolds(d.w*M.cw,d.h*M.ch))return say+' Export it at '+s[i]+'×'+(s[i]>1?' or lower.':'.');
-    }
-    return say;
-  }
+     at 16x is 13952 x 22528, past Chrome's wall, and so is the full 128 x 128 at 8x. The Scale
+     buttons know it now (refreshScale): one that cannot be built is not offered, and the export
+     runs at the scale that is lit. What is left to say here is the case no Scale answers. */
   function exportPNG(){
-    var d=D(),scale=ui.scale,M=imgMetrics(IMG_PX*scale),W=d.w*M.cw,H=d.h*M.ch;
-    if(!canvasHolds(W,H)){alert(pngTooBig(d,W,H));return;}
+    var scale=expScale('png'),p=scalePlan('png',scale||1);
+    if(!scale){alert('Even at 1× this PNG would be '+p.W+' × '+p.H+' px — too large for this browser to build.');return;}
     var c=renderSprite(curGrid(),false,IMG_PX*scale);
     c.toBlob(function(b){
-      if(!b){alert('This browser could not build a '+W+' × '+H+' px PNG. Export it at a lower Scale.');return;}   /* held, but too large to encode */
+      if(!b){alert('This browser could not build a '+p.W+' × '+p.H+' px PNG. Export it at a lower Scale.');return;}   /* held, but too large to encode */
       downloadBlob(b,spriteName()+'@'+scale+'x.png');
     },'image/png');
   }
@@ -2591,43 +2581,63 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     }
     return best;
   }
-  /* The scales on offer below s, largest first: what a refusal can point to. */
+  /* The scales on offer below s, largest first: where an export falls back to. */
   function scalesBelow(s){
     return [].map.call(document.querySelectorAll('[data-s]'),function(b){return +b.dataset.s;})
       .filter(function(v){return v<s;}).sort(function(a,b){return b-a;});
   }
-  /* A refusal has to say what would work, with the number: the scale that fits, or, when not
-     even 1x does, how many frames of this canvas one sheet can hold. */
+  /* Too large at every scale: the buttons have nothing left to offer, so the refusal says the
+     one thing that would work, with the number - how many frames of this canvas a sheet holds.
+     p is the plan at 1x. */
   function sheetTooBig(d,p){
-    var n=d.frames.length,s=scalesBelow(ui.scale),i,q,k;
-    for(i=0;i<s.length;i++){
-      q=sheetPlan(d,n,s[i]);
-      if(q.fits)return 'This sheet would be '+p.W+' × '+p.H+' px — too large for a browser to build. Export it at '+s[i]+'×'+(s[i]>1?' or lower.':'.');
-    }
-    q=sheetPlan(d,n,1);
-    for(k=n-1;k>0&&!sheetPlan(d,k,1).fits;k--){}
-    return 'Even at 1× this sheet would be '+q.W+' × '+q.H+' px — too large for a browser to build. At most '+k+' frames of a '+d.w+' × '+d.h+' canvas fit in one sheet.';
+    for(var k=d.frames.length-1;k>0&&!sheetPlan(d,k,1).fits;k--){}
+    return 'Even at 1× this sheet would be '+p.W+' × '+p.H+' px — too large for a browser to build. At most '+k+' frames of a '+d.w+' × '+d.h+' canvas fit in one sheet.';
   }
   /* The same wall, asked of the browser itself: put one pixel in the far corner and read it
-     back. A canvas past the limit swallows the pixel. Read through a 1 x 1 canvas, so nothing
-     ever asks for the whole surface. */
+     back. A canvas past the limit swallows the pixel. Read as that one pixel, straight from the
+     canvas: handed to a second canvas to be read there, the whole surface was copied on the way,
+     and just under the wall the question took several times as long (about 0.3 s now). */
   function canvasAlive(c,ctx){
     if(!ctx)return false;
-    var x=c.width-1,y=c.height-1,t=document.createElement('canvas');t.width=t.height=1;
-    var tc=t.getContext('2d');
+    var x=c.width-1,y=c.height-1;
     ctx.fillStyle='#000';ctx.fillRect(x,y,1,1);
-    tc.drawImage(c,x,y,1,1,0,0,1,1);
-    var ok=tc.getImageData(0,0,1,1).data[3]===255;
+    var ok=ctx.getImageData(x,y,1,1).data[3]===255;
     ctx.clearRect(x,y,1,1);
     return ok;
   }
   /* Whether this browser holds a canvas of that size at all. One is made, asked and let go
-     before the real one is drawn, so the picture being exported is never touched by the question. */
+     before the real one is drawn, so the picture being exported is never touched by the question.
+     A size that held is remembered, and answers for every size no larger either way: the wall
+     does not move while the page is open, and asking costs most exactly where the answer is yes
+     (about 0.3 s just under the wall). A no costs nothing to ask again and is not kept,
+     so a canvas refused for want of memory is not refused for good. */
+  var heldSizes=[];
   function canvasHolds(W,H){
+    for(var i=0;i<heldSizes.length;i++)if(W<=heldSizes[i][0]&&H<=heldSizes[i][1])return true;
     var c=document.createElement('canvas'),ok=false;
     try{c.width=W;c.height=H;ok=canvasAlive(c,c.getContext('2d'));}catch(e){}
     c.width=c.height=0;   /* its memory back now: the real canvas is about to ask for as much */
+    if(ok)heldSizes.push([W,H]);
     return ok;
+  }
+  /* The picture a type would make of the open sprite at scale s, and whether it can be built.
+     A sheet answers from its plan. A PNG asks the browser, because it has nothing to plan and
+     may be as large as this browser allows - 8 x 128 at 16x is 45056 px tall and Chrome saves
+     it, where the sheet's table, kept safe for every browser, would say no. The other types
+     never draw a canvas of that size: SVG is text, video caps itself. */
+  function scalePlan(t,s){
+    var d=D(),p;
+    if(t==='sheet'){p=sheetPlan(d,d.frames.length,s);return {W:p.W,H:p.H,fits:p.fits};}
+    if(t==='png'){p=sheetPlan(d,1,s);return {W:p.W,H:p.H,fits:canvasHolds(p.W,p.H)};}   /* a frame is a sheet of one */
+    return {fits:true};
+  }
+  /* The scale an export of type t really runs at: the one chosen, or the nearest below it that
+     can be built. 0 when none can. ui.scale is not touched - it is what was asked for, and it
+     is what comes back when the canvas is small enough again. */
+  function expScale(t){
+    var s=[ui.scale].concat(scalesBelow(ui.scale));
+    for(var i=0;i<s.length;i++)if(scalePlan(t,s[i]).fits)return s[i];
+    return 0;
   }
   /* A sprite id is typed by hand and can hold anything. A browser cleans the name of a download
      itself; a name INSIDE an archive is taken as written, and a "/" there is a folder. */
@@ -2673,8 +2683,8 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
      the plain PNG included. Inside the archive both names are exactly as written, so the JSON
      names its picture truthfully even when the browser renames the download to "... (1).zip". */
   function exportSheet(){
-    var d=D(),n=d.frames.length,scale=ui.scale,p=sheetPlan(d,n,scale);
-    if(!p.fits){alert(sheetTooBig(d,p));return;}
+    var d=D(),n=d.frames.length,scale=expScale('sheet'),p=sheetPlan(d,n,scale||1);
+    if(!scale){alert(sheetTooBig(d,p));return;}
     var stem=fileSafe(spriteName())+'-sheet@'+scale+'x';
     function refuse(){expStatus('');alert('This browser could not build a '+p.W+' × '+p.H+' px sheet. Export it at a lower Scale, or with fewer frames.');}
     expStatus('Building sheet…');
@@ -2880,15 +2890,33 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
   /* Offering a choice that changes nothing is worse than offering none, so on a scale-free type
      the four buttons go disabled and none of them reads as chosen. ui.scale itself is left alone -
      the value is remembered, only its display is withdrawn, so coming back to PNG lands on the
-     same 4x you left. */
+     same 4x you left.
+     A choice that cannot be built is worse still: it used to end in nothing, then in a message
+     after the click. So a scale too large for this canvas (PNG) or these frames (sheet) goes
+     disabled too, with the size it would have had in its title, and the button that reads as
+     chosen is the one the export will run at - the scale asked for, or the nearest below it. */
+  var scaleSig='';
+  function scaleKey(){var d=D();return ui.exportType+'|'+d.w+'x'+d.h+'|'+d.frames.length;}
   function refreshScale(){
-    var off=!!SCALE_FREE[ui.exportType];
-    [].forEach.call(document.querySelectorAll('[data-s]'),function(b){
-      b.disabled=off;
-      setOn(b,!off&&+b.dataset.s===ui.scale);
-      b.title=off?('Scale does not change a '+ui.exportType.toUpperCase()+' export'):(b.dataset.s+'x raster scale');
+    var t=ui.exportType,off=!!SCALE_FREE[t],bs=[].slice.call(document.querySelectorAll('[data-s]')),plan={},use=0;
+    if(!off){
+      /* largest first: a canvas that holds answers for every smaller one, so the browser is asked once */
+      bs.map(function(b){return +b.dataset.s;}).sort(function(a,b){return b-a;}).forEach(function(s){plan[s]=scalePlan(t,s);});
+      use=expScale(t);
+    }
+    bs.forEach(function(b){
+      var s=+b.dataset.s,p=plan[s],no=!!p&&!p.fits;
+      b.disabled=off||no;
+      setOn(b,s===use);
+      b.title=off?('Scale does not change a '+t.toUpperCase()+' export')
+        :no?(s+'x is too large here: the '+(t==='sheet'?'sheet':'PNG')+' would be '+p.W+' × '+p.H+' px')
+        :(s+'x raster scale');
     });
+    scaleSig=scaleKey();
   }
+  /* What can be built follows the canvas and, for a sheet, the frames. Asked whenever the
+     document settles (updateOut), answered again only when one of those has changed. */
+  function syncScale(){if(scaleKey()!==scaleSig)refreshScale();}
 
   /* ============================================================
      13b. Custom scrollbars (Figma Scroll-bar): fixed-length rail + grey thumb,
@@ -3488,7 +3516,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
   /* The box mirrors the live sprite JSON, so Copy works at any time. Its second button is
      "Import" (opens the file picker) until you paste something different into the box — then it
      becomes "Update" and applies what you pasted. */
-  function updateOut(){if(ui.playing)return;$('out').value=exportJSON();refreshIoBtn();scheduleSave();}
+  function updateOut(){if(ui.playing)return;$('out').value=exportJSON();refreshIoBtn();scheduleSave();syncScale();}
   function ioPasted(){var v=$('out').value.trim();return !!v&&v!==exportJSON();}
   function refreshIoBtn(){var b=$('load'),pasted=ioPasted();
     b.querySelector('.lbl').textContent=pasted?'Update':'Import';
