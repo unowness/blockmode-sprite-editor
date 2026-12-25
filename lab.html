@@ -2531,8 +2531,30 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
       ctx.fillStyle=colorOf(cell.l);ctx.fillText(cell.g,x*M.cw,y*M.ch+M.asc);}
     return c;
   }
-  function exportPNG(){var c=renderSprite(curGrid(),false,IMG_PX*ui.scale);
-    c.toBlob(function(b){downloadBlob(b,spriteName()+'@'+ui.scale+'x.png');},'image/png');}
+  /* A canvas past the browser's limit takes every call and stays blank, and toBlob then hands
+     back null: this export used to end in an exception nobody saw, and no file. A 64 x 64 canvas
+     at 16x is 13952 x 22528, past Chrome's wall, and so is the full 128 x 128 at 8x. So the
+     browser is asked first (canvasHolds, with the sprite sheet below), and a size it cannot hold
+     is refused with the one thing that helps: the nearest Scale it can. The limit is asked for
+     and not looked up, because a PNG may be as large as this browser allows - 8 x 128 at 16x is
+     45056 px tall and Chrome saves it, where a table kept safe for every browser would say no. */
+  function pngTooBig(d,W,H){
+    var s=scalesBelow(ui.scale),i,M,say='This PNG would be '+W+' × '+H+' px — too large for this browser to build.';
+    for(i=0;i<s.length;i++){
+      M=imgMetrics(IMG_PX*s[i]);
+      if(canvasHolds(d.w*M.cw,d.h*M.ch))return say+' Export it at '+s[i]+'×'+(s[i]>1?' or lower.':'.');
+    }
+    return say;
+  }
+  function exportPNG(){
+    var d=D(),scale=ui.scale,M=imgMetrics(IMG_PX*scale),W=d.w*M.cw,H=d.h*M.ch;
+    if(!canvasHolds(W,H)){alert(pngTooBig(d,W,H));return;}
+    var c=renderSprite(curGrid(),false,IMG_PX*scale);
+    c.toBlob(function(b){
+      if(!b){alert('This browser could not build a '+W+' × '+H+' px PNG. Export it at a lower Scale.');return;}   /* held, but too large to encode */
+      downloadBlob(b,spriteName()+'@'+scale+'x.png');
+    },'image/png');
+  }
 
   /* ---------------- Sprite sheet: every frame in one PNG grid, and the JSON that slices it ----------------
      Each frame is drawn by renderSprite, the call PNG uses, and copied into its slot whole - the
@@ -2569,15 +2591,18 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     }
     return best;
   }
+  /* The scales on offer below s, largest first: what a refusal can point to. */
+  function scalesBelow(s){
+    return [].map.call(document.querySelectorAll('[data-s]'),function(b){return +b.dataset.s;})
+      .filter(function(v){return v<s;}).sort(function(a,b){return b-a;});
+  }
   /* A refusal has to say what would work, with the number: the scale that fits, or, when not
      even 1x does, how many frames of this canvas one sheet can hold. */
   function sheetTooBig(d,p){
-    var n=d.frames.length,i,q,k;
-    var scales=[].map.call(document.querySelectorAll('[data-s]'),function(b){return +b.dataset.s;}).sort(function(a,b){return b-a;});
-    for(i=0;i<scales.length;i++){
-      if(scales[i]>=ui.scale)continue;
-      q=sheetPlan(d,n,scales[i]);
-      if(q.fits)return 'This sheet would be '+p.W+' × '+p.H+' px — too large for a browser to build. Export it at '+scales[i]+'×'+(scales[i]>1?' or lower.':'.');
+    var n=d.frames.length,s=scalesBelow(ui.scale),i,q,k;
+    for(i=0;i<s.length;i++){
+      q=sheetPlan(d,n,s[i]);
+      if(q.fits)return 'This sheet would be '+p.W+' × '+p.H+' px — too large for a browser to build. Export it at '+s[i]+'×'+(s[i]>1?' or lower.':'.');
     }
     q=sheetPlan(d,n,1);
     for(k=n-1;k>0&&!sheetPlan(d,k,1).fits;k--){}
@@ -2594,6 +2619,14 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     tc.drawImage(c,x,y,1,1,0,0,1,1);
     var ok=tc.getImageData(0,0,1,1).data[3]===255;
     ctx.clearRect(x,y,1,1);
+    return ok;
+  }
+  /* Whether this browser holds a canvas of that size at all. One is made, asked and let go
+     before the real one is drawn, so the picture being exported is never touched by the question. */
+  function canvasHolds(W,H){
+    var c=document.createElement('canvas'),ok=false;
+    try{c.width=W;c.height=H;ok=canvasAlive(c,c.getContext('2d'));}catch(e){}
+    c.width=c.height=0;   /* its memory back now: the real canvas is about to ask for as much */
     return ok;
   }
   /* A sprite id is typed by hand and can hold anything. A browser cleans the name of a download
