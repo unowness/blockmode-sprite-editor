@@ -586,7 +586,10 @@ function cellsValue(doc){
 /* "key": which key the value sits under (v1 unless said). "also": a second value under another
    key, for the day both hold work. "rule": no file, the value is drawn here in the old shape
    because it is megabytes long; "tight" says it is meant to leave no room for the new one.
-   "room": a smaller limit for the stand-in, to meet that corner with small files. */
+   "room": a smaller limit for the stand-in, to meet that corner with small files.
+   "later": what an older build left under the old key after it ran again for a while
+   ("file"), the tabs in it ("expected") and which of them have to come in ("adds").
+   "cut": the value under the old key is in the new shape already, a move cut short. */
 function runAutosave(item,group,plain){return guarded(item,group,async function(editor){
   var raw,expected,seed={};
   if(item.rule){
@@ -599,7 +602,7 @@ function runAutosave(item,group,plain){return guarded(item,group,async function(
   seed[target.prefix+(item.key||'v1')]=raw;
   if(item.also)seed[target.prefix+item.also.key]=await getText('selftest/'+item.also.file);
   var olds=Object.keys(seed).filter(function(k){return k!==KEY;});   /* keys this editor no longer writes to */
-  var store=makeStorage(seed,item.room),ed=await editor(store),got=null,left=false;
+  var store=makeStorage(seed,item.room),ed=await editor(store),got=null,left=false,back=false,third=false;
   await check(item,'restore','restores',async function(){
     got=await readTabs(ed);
     return {diffs:diff(expected,got),actual:got};
@@ -610,13 +613,35 @@ function runAutosave(item,group,plain){return guarded(item,group,async function(
     /* "edit": what is written on the way out is then newer than everything in storage */
     if(item.edit){need(ed,'addframe').click();got=await readTabs(ed);}
     await closeEditor(ed);left=true;
-    return diff(got,await readTabs(await editor(store)));
+    ed=await editor(store);
+    var diffs=diff(got,await readTabs(ed));
+    back=!diffs.length;
+    return diffs;
   });
-  /* The value was under a key the editor has moved away from. It may be removed, and has to be
-     (it takes room the new one needs), but only after the same work is written under the new key:
-     the log of the stand-in is walked in order, and a removal with nothing yet written is the
-     moment a crash would have lost everything. */
-  if(olds.length)await check(item,'moved','old key let go last',async function(){
+  /* The start after that one, with a tab changed in between. A value under an old key is still
+     there (it is kept as a spare copy), and read a second time it would hand back the tab as it
+     was before the change, as one tab more. */
+  if(GEN>=2)await check(item,'again','a third start, after a change',async function(){
+    if(!back)throw new Error('not run: the tabs did not come back');
+    need(ed,'addframe').click();
+    var changed=await readTabs(ed);
+    if(!diff(got,changed).length)throw new Error('Add frame changed nothing, so this case did not test what it says');
+    got=changed;
+    await closeEditor(ed);
+    ed=await editor(store);
+    var diffs=diff(got,await readTabs(ed));
+    third=!diffs.length;
+    return diffs;
+  });
+  /* The value under a key the editor has moved away from is what an older build opens if this
+     one is taken back, and it is the only other copy: while there is room it must stay byte for
+     byte what it was, never written and never removed. "tight" is the one exception: the two
+     values do not fit side by side, and then the old key may go, but only after the same work
+     is written under the new key ("cut" is that same move, found half done). The log of the
+     stand-in is walked in order, and a removal with nothing yet written is the moment a crash
+     would have lost everything. */
+  var goes=item.tight||item.cut;
+  if(olds.length)await check(item,'oldkey',item.tight?'no room: old key let go last':item.cut?'old key let go once the work is written':'old key kept as it was',async function(){
     if(!left)throw new Error('not run: the page was not left');
     var written=false,refusedFirst=false,seen=false;
     store.log.forEach(function(e){
@@ -627,9 +652,98 @@ function runAutosave(item,group,plain){return guarded(item,group,async function(
       if(olds.indexOf(e.key)>=0&&e.removed&&!written)throw new Error(e.key+' was removed before anything was written under '+KEY);
     });
     if(store.getItem(KEY)===null)throw new Error('nothing is stored under '+KEY+' after the page was left');
-    olds.forEach(function(k){if(store.getItem(k)!==null)throw new Error(k+' is still there after the work was written under '+KEY+': it takes room the new value needs');});
+    olds.forEach(function(k){
+      var now=store.getItem(k),touched=store.log.filter(function(e){return e.key===k;}).length;
+      if(goes){
+        if(now!==null)throw new Error(k+' is still there after the work was written under '+KEY+': what is left of it is no longer what an older build can read, and it takes room');
+      }else{
+        if(now===null)throw new Error(k+' was removed although there was room for both values: it is the copy an older build opens if this one is taken back');
+        if(now!==seed[k])throw new Error(k+' was rewritten ('+seed[k].length+' characters before, '+now.length+' now): it has to stay byte for byte what the older build left');
+        if(touched)throw new Error(k+' was written or removed '+touched+' time(s) although there was room for both values');
+      }
+    });
     if(item.tight&&!refusedFirst)throw new Error('the first write under '+KEY+' was not refused: there was room for both values, so this case did not test what it says');
     return [];
+  });
+  /* The update is taken back for a while: the older build opens its own key, works there and
+     saves. When this build returns, every tab of that value that is not already open comes in
+     after the others, once. Nothing says which side is the later one, so the tab changed here
+     stays and the same tab as the older build still had it comes in beside it. */
+  if(item.later){
+    var laterText=await getText('selftest/'+item.later.file),laterTabs=JSON.parse(await getText('selftest/'+item.later.expected)).tabs,after=null;
+    var adds=item.later.adds.map(function(i){return laterTabs[i];});
+    await check(item,'later','an older build saved since: its tabs come in',async function(){
+      if(!third)throw new Error('not run: the third start did not bring the tabs back');
+      await closeEditor(ed);
+      store.setItem(olds[0],laterText);
+      ed=await editor(store);
+      after=await readTabs(ed);
+      var diffs=diff({active:got.active,tabs:got.tabs.concat(adds)},after);
+      if(diffs.length)after=null;
+      return diffs;
+    });
+    await check(item,'once','and only once',async function(){
+      if(!after)throw new Error('not run: the tabs of the older build did not come in');
+      await closeEditor(ed);
+      if(store.getItem(olds[0])!==laterText)throw new Error(olds[0]+' is not what the older build left: it has to stay as it was');
+      ed=await editor(store);
+      return diff(after,await readTabs(ed));
+    });
+  }
+});}
+
+/* ---- no room: the value under the old key is all there is to give ---- */
+/* "taken": a first start has taken the old value in and left it beside the new one, so it is a
+   spare copy; without it the old value is the only copy of the work. "grow": a sprite pasted
+   into the open tab so that the next write is refused. "fits": that write goes through once the
+   old key gives way; false: it does not fit even then, and everything has to be as it was. */
+function runSpare(item,group,plain){return guarded(item,group,async function(editor){
+  var oldKey=target.prefix+'v1',raw=await getText('selftest/'+item.file),seed={};
+  var expected=JSON.parse(await getText('selftest/'+item.expected));
+  var big=JSON.stringify(largeSprite(plain,{id:'grown',width:item.grow.width,height:item.grow.height,frames:item.grow.frames}));
+  seed[oldKey]=raw;
+  var store=makeStorage(seed,item.room),ed,shown=null;
+  if(item.taken){
+    await closeEditor(await editor(store));
+    if(store.getItem(KEY)===null||store.getItem(oldKey)!==raw)throw new Error('the old value was not taken in and kept beside the new one, so this case cannot test what it says');
+  }
+  ed=await editor(store);
+  var note=need(ed,'savewarn'),stored=store.getItem(KEY),at=store.log.length;
+  /* nothing is awaited from here to the save: the editor's own first save, 400 ms after its
+     start, would otherwise come first and with the small sprite */
+  pasteFile(ed,big);
+  ed.w.dispatchEvent(new ed.w.Event('pagehide'));
+  var writes=store.log.slice(at).filter(function(e){return e.key===KEY&&!e.removed;});
+  await check(item,'room',item.fits?(item.taken?'the spare copy gives way':'the old value gives way, last')
+                                   :'refused even so: the old value is back as it was',async function(){
+    if(!item.taken&&stored!==null)throw new Error('the first save came before the sprite was pasted, so this case did not test what it says');
+    if(!writes.length||!writes[0].refused)throw new Error('the write was not refused while '+oldKey+' was there, so this case did not test what it says');
+    var written=stored!==null;
+    store.log.slice(at).forEach(function(e){
+      if(e.key===KEY&&!e.removed&&!e.refused)written=true;
+      if(e.key===oldKey&&e.removed&&!written)throw new Error(oldKey+' was removed before anything was written under '+KEY+': for that moment the work was nowhere');
+    });
+    var last=writes[writes.length-1],old=store.getItem(oldKey);
+    if(item.fits){
+      if(last.refused)throw new Error('the write was refused although it fits once '+oldKey+' gives way');
+      if(old!==null)throw new Error(oldKey+' is still there ('+old.length+' characters)');
+      if(!note.hidden)throw new Error('the write went through and #savewarn is shown');
+    }else{
+      if(!last.refused)throw new Error('the write was not refused, so this case did not test what it says');
+      if(writes.length<2)throw new Error('the write was refused once and not tried again with '+oldKey+' out of the way, so the putting back was not tested');
+      if(old===null)throw new Error(oldKey+' was taken out to make room and not put back, and the room was of no use: the write was refused all the same');
+      if(old!==raw)throw new Error(oldKey+' was put back in another shape ('+raw.length+' characters before, '+old.length+' now): an older build cannot read it');
+      if(store.getItem(KEY)!==stored)throw new Error('the refused write changed what was stored under '+KEY);
+      if(note.hidden)throw new Error('the write was refused and the editor said nothing (#savewarn is hidden)');
+    }
+    shown=await readTabs(ed);
+    return [];
+  });
+  await check(item,'reload','reload',async function(){
+    if(!shown)throw new Error('not run: the write did not go as it should');
+    await closeEditor(ed);
+    /* refused: a reload brings back the last state that was stored, which is the old value's */
+    return diff(item.fits?shown:expected,await readTabs(await editor(store)));
   });
 });}
 
@@ -907,7 +1021,7 @@ async function runCases(){
   function storedGroup(name){return stored[name]||(stored[name]=group(name));}
   g=storedGroup(firstStored);
   for(i=0;i<cases.autosaves.length;i++)if(wanted(cases.autosaves[i]))
-    await runAutosave(cases.autosaves[i],storedGroup(cases.autosaves[i].group||firstStored),plain);
+    await (cases.autosaves[i].grow?runSpare:runAutosave)(cases.autosaves[i],storedGroup(cases.autosaves[i].group||firstStored),plain);
   var written={id:'autosave-written',title:'An autosave is written without being asked for',
     source:'A moment after a change, when the tab goes to the background, and when the page is left.'};
   if(wanted(written))await runTriggers(written,g,base);

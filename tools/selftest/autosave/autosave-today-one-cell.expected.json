@@ -1,0 +1,460 @@
+{
+  "active": 1,
+  "tabs": [
+    {
+      "version": 4,
+      "id": "Ünïcode ❤ id",
+      "width": 17,
+      "height": 5,
+      "palette": [
+        {
+          "key": "b",
+          "name": "Skin",
+          "color": "#0057F0"
+        },
+        {
+          "key": "a",
+          "name": "Blush",
+          "color": "#F05940"
+        },
+        {
+          "key": "d",
+          "name": "Leaf",
+          "color": "#8BBF05"
+        },
+        {
+          "key": "e",
+          "name": "Ink",
+          "color": "#141414"
+        },
+        {
+          "key": "1",
+          "name": "Wren",
+          "color": "#7B2CBF"
+        },
+        {
+          "key": "2",
+          "name": "Lark",
+          "color": "#C77DFF"
+        },
+        {
+          "key": "3",
+          "name": "Dove",
+          "color": "#FF6D00"
+        },
+        {
+          "key": "4",
+          "name": "Crow",
+          "color": "#FFD60A"
+        },
+        {
+          "key": "5",
+          "name": "Swan",
+          "color": "#00B4D8"
+        },
+        {
+          "key": "6",
+          "name": "Ibis",
+          "color": "#0077B6"
+        },
+        {
+          "key": "7",
+          "name": "Kite",
+          "color": "#2D6A4F"
+        },
+        {
+          "key": "8",
+          "name": "Rook",
+          "color": "#95D5B2"
+        },
+        {
+          "key": "9",
+          "name": "Myna",
+          "color": "#9D0208"
+        },
+        {
+          "key": "A",
+          "name": "Hawk",
+          "color": "#F48C06"
+        },
+        {
+          "key": "B",
+          "name": "Gull",
+          "color": "#6C757D"
+        },
+        {
+          "key": "C",
+          "name": "Twelve chars",
+          "color": "#ADB5BD"
+        }
+      ],
+      "body_color": "#0057F0",
+      "accent_color": "#F05940",
+      "decoration_color": "#8BBF05",
+      "extra_color": "#141414",
+      "background_color": "#2b2d42",
+      "fps": 24,
+      "active": 2,
+      "custom_glyphs": [
+        "◆",
+        "",
+        "♥",
+        "☻",
+        "",
+        "✚"
+      ],
+      "custom_pinned": [
+        0,
+        3
+      ],
+      "frames": [
+        {
+          "glyphs": [
+            "╭───────────────╮",
+            "│ ▟▓▙ ◆ ♥ ☻ ▟█▙ │",
+            "│ ███ ▚▞▚▞▚ ███ │",
+            "│ ▜█▛ ░▒▓▒░ ▜█▛ │",
+            "╰───────────────╯"
+          ],
+          "colors": [
+            "eeeeeeeeeeeeeeeee",
+            "e bbb 1 a 2 ddd e",
+            "e bbb 34567 ddd e",
+            "e bbb 89ABC ddd e",
+            "eeeeeeeeeeeeeeeee"
+          ],
+          "accent_mask": [
+            "                 ",
+            "        X        ",
+            "                 ",
+            "                 ",
+            "                 "
+          ]
+        },
+        {
+          "glyphs": [
+            "                 ",
+            "                 ",
+            "                 ",
+            "                 ",
+            "                 "
+          ],
+          "colors": [
+            "                 ",
+            "                 ",
+            "                 ",
+            "                 ",
+            "                 "
+          ],
+          "accent_mask": [
+            "                 ",
+            "                 ",
+            "                 ",
+            "                 ",
+            "                 "
+          ]
+        },
+        {
+          "glyphs": [
+            "╭───────────────╮",
+            "│ ▟█▙ ✚ ☻ ♥ ▟█▙ │",
+            "│ ███ ▞▚▞▚▞ ███ │",
+            "│ ▜█▛ ▓▒░▒▓ ▜█▛ │",
+            "╰───────────────╯"
+          ],
+          "colors": [
+            "CCCCCCCCCCCCCCCCC",
+            "C ddd 2 a 1 bbb C",
+            "C ddd 76543 bbb C",
+            "C ddd CBA98 bbb C",
+            "CCCCCCCCCCCCCCCCC"
+          ],
+          "accent_mask": [
+            "                 ",
+            "        X        ",
+            "                 ",
+            "                 ",
+            "                 "
+          ]
+        }
+      ],
+      "glyphs": [
+        "╭───────────────╮",
+        "│ ▟█▙ ✚ ☻ ♥ ▟█▙ │",
+        "│ ███ ▞▚▞▚▞ ███ │",
+        "│ ▜█▛ ▓▒░▒▓ ▜█▛ │",
+        "╰───────────────╯"
+      ],
+      "colors": [
+        "CCCCCCCCCCCCCCCCC",
+        "C ddd 2 a 1 bbb C",
+        "C ddd 76543 bbb C",
+        "C ddd CBA98 bbb C",
+        "CCCCCCCCCCCCCCCCC"
+      ],
+      "accent_mask": [
+        "                 ",
+        "        X        ",
+        "                 ",
+        "                 ",
+        "                 "
+      ]
+    },
+    {
+      "version": 4,
+      "id": "sprite",
+      "width": 8,
+      "height": 6,
+      "palette": [
+        {
+          "key": "b",
+          "name": "Main",
+          "color": "#0057F0"
+        },
+        {
+          "key": "a",
+          "name": "Accent",
+          "color": "#F05940"
+        },
+        {
+          "key": "d",
+          "name": "Detail",
+          "color": "#8BBF05"
+        },
+        {
+          "key": "e",
+          "name": "Extra",
+          "color": "#141414"
+        }
+      ],
+      "body_color": "#0057F0",
+      "accent_color": "#F05940",
+      "decoration_color": "#8BBF05",
+      "extra_color": "#141414",
+      "background_color": null,
+      "fps": 24,
+      "active": 0,
+      "custom_glyphs": [
+        "◆",
+        "",
+        "♥",
+        "☻",
+        "",
+        "✚"
+      ],
+      "custom_pinned": [
+        0,
+        2,
+        3,
+        5
+      ],
+      "frames": [
+        {
+          "glyphs": [
+            " ▟▙  ▟▙ ",
+            " ██████ ",
+            " ▜████▛ ",
+            "  ▜██▛  ",
+            "   ▜▛   ",
+            "        "
+          ],
+          "colors": [
+            " aa  aa ",
+            " abbbba ",
+            " dbbbbd ",
+            "  deed  ",
+            "   ee   ",
+            "        "
+          ],
+          "accent_mask": [
+            " XX  XX ",
+            " X    X ",
+            "        ",
+            "        ",
+            "        ",
+            "        "
+          ]
+        }
+      ],
+      "glyphs": [
+        " ▟▙  ▟▙ ",
+        " ██████ ",
+        " ▜████▛ ",
+        "  ▜██▛  ",
+        "   ▜▛   ",
+        "        "
+      ],
+      "colors": [
+        " aa  aa ",
+        " abbbba ",
+        " dbbbbd ",
+        "  deed  ",
+        "   ee   ",
+        "        "
+      ],
+      "accent_mask": [
+        " XX  XX ",
+        " X    X ",
+        "        ",
+        "        ",
+        "        ",
+        "        "
+      ]
+    },
+    {
+      "version": 4,
+      "id": "hero walk 2",
+      "width": 12,
+      "height": 5,
+      "palette": [
+        {
+          "key": "b",
+          "name": "Main",
+          "color": "#e76f51"
+        },
+        {
+          "key": "a",
+          "name": "Accent",
+          "color": "#f4a261"
+        },
+        {
+          "key": "d",
+          "name": "Detail",
+          "color": "#2a9d8f"
+        },
+        {
+          "key": "e",
+          "name": "Extra",
+          "color": "#264653"
+        }
+      ],
+      "body_color": "#e76f51",
+      "accent_color": "#f4a261",
+      "decoration_color": "#2a9d8f",
+      "extra_color": "#264653",
+      "background_color": "#1d1f21",
+      "fps": 10,
+      "active": 1,
+      "custom_glyphs": [
+        "◆",
+        "",
+        "♥",
+        "",
+        "",
+        "☻",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "✚"
+      ],
+      "custom_pinned": [
+        0,
+        2,
+        5,
+        19
+      ],
+      "frames": [
+        {
+          "glyphs": [
+            "   ▗▄▄▄▄▖   ",
+            "  ▐█◆██◆█▌  ",
+            "   ▜█♥♥█▛   ",
+            "  ▗▟████▙▖  ",
+            "  ▀▘ ▝▘ ▝▀  "
+          ],
+          "colors": [
+            "   bbbbbb   ",
+            "  bbebbebb  ",
+            "   bbaabb   ",
+            "  ddbbbbdd  ",
+            "  ee ee ee  "
+          ],
+          "accent_mask": [
+            "            ",
+            "            ",
+            "     XX     ",
+            "            ",
+            "            "
+          ]
+        },
+        {
+          "glyphs": [
+            "   ▗▄▄▄▄▖   ",
+            "  ▐█◆██◆█▌  ",
+            "   ▜█♥♥█▛   ",
+            "  ▗▟████▙▖  ",
+            "   ▀▘▝▘▝▀   "
+          ],
+          "colors": [
+            "   bbbbbb   ",
+            "  bbebbebb  ",
+            "   bbaabb   ",
+            "  ddbbbbdd  ",
+            "   eeeeee   "
+          ],
+          "accent_mask": [
+            "            ",
+            "            ",
+            "     XX     ",
+            "            ",
+            "            "
+          ]
+        },
+        {
+          "glyphs": [
+            "   ▗▄▄▄▄▖   ",
+            "  ▐█☻██☻█▌  ",
+            "   ▜█✚✚█▛   ",
+            "  ▗▟████▙▖  ",
+            "  ▀▘ ▝▘ ▝▀  "
+          ],
+          "colors": [
+            "   bbbbbb   ",
+            "  bbdbbdbb  ",
+            "   bbeebb   ",
+            "  aabbbbaa  ",
+            "  ee ee ee  "
+          ],
+          "accent_mask": [
+            "            ",
+            "            ",
+            "            ",
+            "  XX    XX  ",
+            "            "
+          ]
+        }
+      ],
+      "glyphs": [
+        "   ▗▄▄▄▄▖   ",
+        "  ▐█◆██◆█▌  ",
+        "   ▜█♥♥█▛   ",
+        "  ▗▟████▙▖  ",
+        "   ▀▘▝▘▝▀   "
+      ],
+      "colors": [
+        "   bbbbbb   ",
+        "  bbebbebb  ",
+        "   bbaabb   ",
+        "  ddbbbbdd  ",
+        "   eeeeee   "
+      ],
+      "accent_mask": [
+        "            ",
+        "            ",
+        "     XX     ",
+        "            ",
+        "            "
+      ]
+    }
+  ]
+}

@@ -3607,9 +3607,23 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
      taken back is all that needs. With two keys a build can only overwrite what it is able to
      read. Whoever changes the shape next: a shape the build before cannot read takes a new key. */
   var LS_KEY='blockmode:lab:v2', LS_OLD='blockmode:lab:v1', saveTimer=null;
-  /* What LS_OLD held when this session read it, for as long as that value is still this
-     session's to replace: null before, and null again once the work is under LS_KEY. */
-  var oldRaw=null;
+  /* What an older build left under LS_OLD stays there, byte for byte: it is what that build
+     opens if this one is ever taken back, and a second copy that was removed cannot be asked
+     for again. Three things are kept about it.
+     oldRaw: what it held when this session started; null when there is nothing there to keep.
+     oldMark: its fingerprint. It is written into the new value, and the next start knows by it
+       that the old value is the one whose tabs are already here, and leaves it unread.
+     oldIn: its work is under LS_KEY in storage, which makes it a spare copy and nothing else. */
+  var oldRaw=null,oldMark=null,oldIn=false;
+  /* Its length and one running sum over every character: enough to tell "the value whose tabs
+     I took in" from "an older build has saved since" (a single changed character always changes
+     the sum). Math.imul keeps the sum in whole numbers; written a*31 the same loop measured five
+     times slower. A little over a millisecond a megabyte, once a start. */
+  function markOf(s){
+    var a=0;
+    for(var i=0,n=s.length;i<n;i++)a=(Math.imul(a,31)+s.charCodeAt(i))|0;
+    return s.length+'.'+(a>>>0).toString(36);
+  }
   /* The rows frameToStrings makes, for any tab (that one measures the open tab) and without the
      accent mask, which only repeats the paint row. A row stays a string only while cutting it
      back into code points gives the same cells: an older build could leave the two halves of one
@@ -3643,7 +3657,9 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
       frames:d.frames.map(function(g,f){return packFrame(shown&&f===d.active&&ui.selBuf?overlayBuf(g):g,d.w,d.h);})};
   }
   function serializeState(){
-    return JSON.stringify({v:2,active:activeDoc,docs:docs.map(function(d,i){return packDoc(d,i===activeDoc);})});
+    var o={v:2,active:activeDoc,docs:docs.map(function(d,i){return packDoc(d,i===activeDoc);})};
+    if(oldMark)o.old=oldMark;
+    return JSON.stringify(o);
   }
   function put(key,s){try{localStorage.setItem(key,s);return true;}catch(e){return false;}}   /* quota / private mode */
   /* true while LS_OLD still holds exactly what this session read from it. A tab left open on an
@@ -3655,24 +3671,40 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
   function saveState(){
     var s;
     try{s=serializeState();}catch(e){saveSaid(false);return;}
-    var moved=put(LS_KEY,s),kept=moved;
-    /* No room for the new value beside the one an older build left, which is nine times its
-       size. That one is then rewritten where it lies - the same work in the new shape, in one
-       write, and a write either replaces a value whole or leaves it as it was, so there is no
-       moment with neither - and beside the small one the new value fits.
+    var kept=put(LS_KEY,s);
+    /* No room. The old value is the one thing in storage that can give some, and this is the
+       only place where it is ever touched.
+       Its work is under the new key already: it is a spare copy. It is taken out, the new value
+       is written, and if that is refused even so the copy is put back as it was (it fitted a
+       moment ago). Dying between the two calls costs the spare copy and nothing else.
+       Its work is not under the new key yet - the first start after the update, with a value so
+       large that the two shapes do not fit side by side: taken out first, there would be a
+       moment with the work nowhere. It is rewritten where it lies instead - the same work in the
+       new shape, in one write, and a write either replaces a value whole or leaves it as it was -
+       and beside the small one the new value fits. Only then is the old key let go; and if the
+       new value is refused even so, the old one is put back as it was.
        It is the stored work that is rewritten, read again, not what is open now. What is open
        may hold the tabs of the new key as well (both keys held work at the start), and a full
        copy under each key is more than a page may keep once the sprites are large: the copy
        under the new key then never gets replaced and comes back, stale, at every start. */
-    if(!moved&&oldIsOurs()){
-      var old=readSaved(LS_OLD);
-      var small=old&&JSON.stringify({v:2,active:old.active,docs:old.docs.map(function(d){return packDoc(d);})});
-      if(small&&put(LS_OLD,small)){oldRaw=small;moved=kept=put(LS_KEY,s);}
+    if(!kept&&oldIsOurs()){
+      var made=oldIn;
+      if(oldIn){try{localStorage.removeItem(LS_OLD);}catch(e){made=false;}}
+      else{
+        var old=readValue(oldRaw);
+        made=!!old&&put(LS_OLD,JSON.stringify({v:2,active:old.active,docs:old.docs.map(function(d){return packDoc(d);})}));
+      }
+      if(made){
+        kept=put(LS_KEY,s);
+        if(kept){try{localStorage.removeItem(LS_OLD);}catch(e){}oldRaw=oldMark=null;}
+        else put(LS_OLD,oldRaw);
+      }
     }
-    /* The old value is let go here and nowhere else: after the same work is under the new key. */
-    if(moved){
-      if(oldIsOurs()){try{localStorage.removeItem(LS_OLD);}catch(e){}}
-      oldRaw=null;
+    if(kept&&oldRaw!==null){
+      oldIn=true;
+      /* An old key that holds the new shape is a move cut short between its two writes. No
+         older build can read it, so it is no spare copy, and it goes now that its work is here. */
+      if(!oldMark&&oldIsOurs()){try{localStorage.removeItem(LS_OLD);}catch(e){}oldRaw=null;}
     }
     saveSaid(kept);
   }
@@ -3691,11 +3723,13 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
   $('savewarntext').textContent='Your latest changes are not saved in this browser \u2014 use Save File to keep each sprite.';
   $('savewarnx').onclick=function(){$('savewarn').hidden=true;};
   function scheduleSave(){if(saveTimer)clearTimeout(saveTimer);saveTimer=setTimeout(saveState,400);}
-  /* One stored value, whichever build wrote it -> {raw, docs, active}; null if there is none or
-     it cannot be read. */
+  /* One stored value, whichever build wrote it -> {v, docs, active, old}; null if there is none
+     or it cannot be read. */
   function readSaved(key){
     var raw;try{raw=localStorage.getItem(key);}catch(e){return null;}
-    if(!raw)return null;
+    return raw?readValue(raw):null;
+  }
+  function readValue(raw){
     try{
       var o=JSON.parse(raw);
       if(!o||(o.v!==1&&o.v!==2)||!Array.isArray(o.docs)||!o.docs.length)return null;
@@ -3723,19 +3757,31 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
         d.active=Math.min(s.active||0,d.frames.length-1);
         return d;
       });
-      return {raw:raw,docs:built,active:Math.min(o.active||0,built.length-1)};
+      return {v:o.v,docs:built,active:Math.min(o.active||0,built.length-1),old:o.old};
     }catch(e){return null;}
   }
+  /* What makes two tabs the same sprite: everything Save File would write, except which frame
+     happens to be open. */
+  function sameAs(d){var p=packDoc(d);p.active=0;return JSON.stringify(p);}
   function restoreState(){
-    var now=readSaved(LS_KEY),old=readSaved(LS_OLD);
-    if(old)oldRaw=old.raw;
-    /* Both keys hold work: an older build has saved since this one moved in - a tab left open
-       across an update, or the update taken back for a while. Nothing in either value says which
-       is the later one, so neither is chosen: every tab the old key has that is not already open
-       comes in after the others, and the old key is let go by the next save like any other. */
+    var now=readSaved(LS_KEY),old=null,raw=null;
+    try{raw=localStorage.getItem(LS_OLD);}catch(e){}
+    if(raw){
+      var mark=markOf(raw);
+      /* The old value as it was when its tabs were taken in. Read again it would bring back, at
+         every start, each of them that has been changed or closed here since. */
+      if(now&&now.old===mark){oldRaw=raw;oldMark=mark;oldIn=true;}
+      /* only the shape an older build can read is worth keeping, and so worth knowing again */
+      else if((old=readValue(raw))){oldRaw=raw;if(old.v===1)oldMark=mark;}
+    }
+    /* Both keys hold work, and the old one is not the value this build took in: an older build
+       has saved since - a tab left open across an update, or the update taken back for a while.
+       Nothing in either value says which is the later one, so neither is chosen: every tab the
+       old key has that is not already open comes in after the others. The next save writes the
+       old value's fingerprint, and that is why this happens once. */
     if(now&&old){
-      var open=now.docs.map(function(d){return JSON.stringify(packDoc(d));});
-      old.docs.forEach(function(d){if(open.indexOf(JSON.stringify(packDoc(d)))<0)now.docs.push(d);});
+      var open=now.docs.map(sameAs);
+      old.docs.forEach(function(d){if(open.indexOf(sameAs(d))<0)now.docs.push(d);});
     }
     var got=now||old;
     if(!got)return false;
