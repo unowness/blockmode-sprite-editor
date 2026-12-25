@@ -1,0 +1,89 @@
+{
+  "version": 4,
+  "id": "nox",
+  "width": 8,
+  "height": 6,
+  "palette": [
+    {
+      "key": "b",
+      "name": "Main",
+      "color": "#6f74c0"
+    },
+    {
+      "key": "a",
+      "name": "Accent",
+      "color": "#b9a5f0"
+    },
+    {
+      "key": "d",
+      "name": "Detail",
+      "color": "#8BBF05"
+    },
+    {
+      "key": "e",
+      "name": "Extra",
+      "color": "#141414"
+    }
+  ],
+  "body_color": "#6f74c0",
+  "accent_color": "#b9a5f0",
+  "decoration_color": "#8BBF05",
+  "extra_color": "#141414",
+  "background_color": null,
+  "fps": 8,
+  "active": 0,
+  "custom_glyphs": [],
+  "custom_pinned": [],
+  "frames": [
+    {
+      "glyphs": [
+        " ▟▖  ▗▙ ",
+        " ▟████▙ ",
+        " █▘  ▝█ ",
+        " █ ▀▀ █ ",
+        " ▜████▛ ",
+        "  ▀▀▀▀  "
+      ],
+      "colors": [
+        " bb  bb ",
+        " bbbbbb ",
+        " ba  ab ",
+        " b aa b ",
+        " bbbbbb ",
+        "  bbbb  "
+      ],
+      "accent_mask": [
+        "        ",
+        "        ",
+        "  X  X  ",
+        "   XX   ",
+        "        ",
+        "        "
+      ]
+    }
+  ],
+  "glyphs": [
+    " ▟▖  ▗▙ ",
+    " ▟████▙ ",
+    " █▘  ▝█ ",
+    " █ ▀▀ █ ",
+    " ▜████▛ ",
+    "  ▀▀▀▀  "
+  ],
+  "colors": [
+    " bb  bb ",
+    " bbbbbb ",
+    " ba  ab ",
+    " b aa b ",
+    " bbbbbb ",
+    "  bbbb  "
+  ],
+  "accent_mask": [
+    "        ",
+    "        ",
+    "  X  X  ",
+    "   XX   ",
+    "        ",
+    "        "
+  ]
+}

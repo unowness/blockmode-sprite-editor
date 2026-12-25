@@ -1,0 +1,60 @@
+{
+  "version": 4,
+  "id": "odd palette",
+  "width": 5,
+  "height": 2,
+  "palette": [
+    {
+      "key": "a",
+      "name": "Glow",
+      "color": "#FFAA00"
+    },
+    {
+      "key": "1",
+      "name": "A very long ",
+      "color": "#3366cc"
+    },
+    {
+      "key": "d",
+      "name": "Paint",
+      "color": "#8BBF05"
+    }
+  ],
+  "body_color": "#FFAA00",
+  "accent_color": "#3366cc",
+  "decoration_color": "#8BBF05",
+  "extra_color": "#FFAA00",
+  "background_color": null,
+  "fps": 8,
+  "active": 0,
+  "custom_glyphs": [],
+  "custom_pinned": [],
+  "frames": [
+    {
+      "glyphs": [
+        "█████",
+        "▓▓ ▓▓"
+      ],
+      "colors": [
+        "aa1ad",
+        "aa dd"
+      ],
+      "accent_mask": [
+        "XX X ",
+        "XX   "
+      ]
+    }
+  ],
+  "glyphs": [
+    "█████",
+    "▓▓ ▓▓"
+  ],
+  "colors": [
+    "aa1ad",
+    "aa dd"
+  ],
+  "accent_mask": [
+    "XX X ",
+    "XX   "
+  ]
+}

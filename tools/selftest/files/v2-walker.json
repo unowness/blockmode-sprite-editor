@@ -1,0 +1,67 @@
+{
+  "version": 2,
+  "id": "walker",
+  "width": 9,
+  "height": 4,
+  "body_color": "#3a7bd5",
+  "accent_color": "#ffd166",
+  "background_color": "#101820",
+  "fps": 12,
+  "active": 2,
+  "frames": [
+    {
+      "glyphs": [
+        "  ▗▄▄▄▖  ",
+        " ▐█o█o█▌ ",
+        "  ▀█▄█▀  ",
+        "  ▟▘ ▝▙  "
+      ],
+      "accent_mask": [
+        "         ",
+        "   X X   ",
+        "         ",
+        "  XX XX  "
+      ]
+    },
+    {
+      "glyphs": [
+        "         ",
+        "         ",
+        "         ",
+        "         "
+      ],
+      "accent_mask": [
+        "         ",
+        "         ",
+        "         ",
+        "         "
+      ]
+    },
+    {
+      "glyphs": [
+        "  ▗▄▄▄▖  ",
+        " ▐█-█-█▌ ",
+        "  ▀█▄█▀  ",
+        "   ▟▘▝▙  "
+      ],
+      "accent_mask": [
+        "         ",
+        "   X X   ",
+        "         ",
+        "   XXXX  "
+      ]
+    }
+  ],
+  "glyphs": [
+    "  ▗▄▄▄▖  ",
+    " ▐█-█-█▌ ",
+    "  ▀█▄█▀  ",
+    "   ▟▘▝▙  "
+  ],
+  "accent_mask": [
+    "         ",
+    "   X X   ",
+    "         ",
+    "   XXXX  "
+  ]
+}

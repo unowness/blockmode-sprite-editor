@@ -1,0 +1,163 @@
+{
+  "about": [
+    "The cases of tools/selftest.html.",
+    "files: a sprite file and, beside it, the version 4 document the editor has to make of it. 'expected': 'same' means the file is its own expectation (it was written by today's editor).",
+    "autosaves: a value as a build left it under the autosave key, and the tabs the editor has to restore from it.",
+    "large: sprites too big to keep as files; the page draws them from width, height and frames, on the fields of 'plain'.",
+    "refusals: text the editor must refuse, leaving the open sprite as it was.",
+    "known: a defect that is reported and not fixed. The check still runs and still fails; the page says so in words instead of turning red. 'target' limits it to lab or index. When the defect is fixed the page says 'fixed': delete the entry.",
+    "To add a file: put it in files/, write its expected result beside it (read it, do not copy it from the editor blindly), add an entry here with a one-line 'source' saying where the file came from."
+  ],
+  "base": "files/v4-today.json",
+  "other": "files/v3-hero.json",
+  "plain": "files/v4-plain.json",
+  "large": [
+    {
+      "id": "large-64x64x60",
+      "title": "64 by 64 cells, 60 frames",
+      "source": "Drawn by the page from a rule, in the shape of files/v4-plain.json. 245,760 cells: the frame limit on a mid-size canvas.",
+      "width": 64, "height": 64, "frames": 60
+    },
+    {
+      "id": "large-128x128x18",
+      "title": "128 by 128 cells, 18 frames",
+      "source": "Drawn by the page from a rule. 294,912 cells: the smallest sprite on the largest canvas that today's autosave cannot hold.",
+      "width": 128, "height": 128, "frames": 18,
+      "known": [
+        {"check": "autosave", "why": "Autosave stores every cell as its own object, 18 characters a cell, and a browser lets a page keep 5,242,880 characters. Past about 290,000 cells in all tabs together (128 by 128 with 18 frames) the write is refused and the editor says nothing: after a reload the sprite is back at the last state that fitted. Measured in Chrome 159 on lab.html and index.html: 17 frames are stored, 18 are not. Compact save (feature 6) is the remedy: the Save File form of the same sprite is 3 characters a cell."}
+      ]
+    }
+  ],
+  "files": [
+    {
+      "id": "v1-nox-preset", "group": "Version 1 files",
+      "title": "Nox, a creature that shipped with the first build",
+      "source": "Genuine. Written by the first build (914993a, 2026-06-21): preset Nox, then Export. One frame, two colours, no version number.",
+      "file": "files/v1-nox-preset.json", "expected": "files/v1-nox-preset.expected.json"
+    },
+    {
+      "id": "v1-no-size", "group": "Version 1 files",
+      "title": "A version 1 file with no width, no height and one colour",
+      "source": "Hand-made, in the shape the first build wrote. 3 by 5 cells; the size has to be read off the rows, the missing colours come from the default set.",
+      "file": "files/v1-no-size.json", "expected": "files/v1-no-size.expected.json"
+    },
+    {
+      "id": "v2-nox-idle", "group": "Version 2 files",
+      "title": "nox_idle.json, eight frames",
+      "source": "Genuine. A copy of tools/onboarding/nox_idle.json: eight frames, 2 fps, fields the editor has never heard of, no version number.",
+      "file": "files/v2-nox-idle.json", "expected": "files/v2-nox-idle.expected.json"
+    },
+    {
+      "id": "v2-walker", "group": "Version 2 files",
+      "title": "Three frames, the middle one empty, with a background",
+      "source": "Written by the last version 2 build (b466f22, 2026-06-22) from a hand-made drawing. 9 by 4 cells, 12 fps, the third frame open.",
+      "file": "files/v2-walker.json", "expected": "files/v2-walker.expected.json"
+    },
+    {
+      "id": "v3-lantern", "group": "Version 3 files",
+      "title": "Three colours, a square canvas",
+      "source": "Written by the first version 3 build (5182c8c, 2026-06-24) from a hand-made drawing. 7 by 7 cells, two frames, no fourth colour yet.",
+      "file": "files/v3-lantern.json", "expected": "files/v3-lantern.expected.json"
+    },
+    {
+      "id": "v3-hero", "group": "Version 3 files",
+      "title": "Four colours, a typed ID, a Custom row with gaps",
+      "source": "Written by the last version 3 build (bfeee12, 2026-08-04) from a hand-made drawing. 12 by 5 cells, three frames, ID \"hero walk 2\", glyphs in Custom cells 1, 3, 6 and 20.",
+      "file": "files/v3-hero.json", "expected": "files/v3-hero.expected.json"
+    },
+    {
+      "id": "v4-sixteen", "group": "Version 4 files",
+      "title": "Sixteen paints, from the first version 4 build",
+      "source": "Written by the first version 4 build (8a4b913, 2026-09-11) from a hand-made drawing. Every paint is used; the file is older than pinned Custom glyphs.",
+      "file": "files/v4-sixteen.json", "expected": "files/v4-sixteen.expected.json"
+    },
+    {
+      "id": "v4-plain", "group": "Version 4 files",
+      "title": "The plainest file: four paints, one frame, no ID",
+      "source": "Written by today's lab (c5f1f7c) from a hand-made drawing. 8 by 6 cells, the size a new sprite starts with.",
+      "file": "files/v4-plain.json", "expected": "same"
+    },
+    {
+      "id": "v4-today", "group": "Version 4 files",
+      "title": "Everything at once",
+      "source": "Written by today's lab (c5f1f7c) from a hand-made drawing. 17 by 5 cells, sixteen renamed paints, three frames with an empty one, a typed ID with accents and a heart, a background, 24 fps, two pinned Custom glyphs out of four.",
+      "file": "files/v4-today.json", "expected": "same"
+    },
+    {
+      "id": "v4-emoji", "group": "Glyphs outside the basic plane",
+      "title": "An emoji and a clef in the drawing, width written in the file",
+      "source": "Written by today's lab (c5f1f7c) from a hand-made drawing. Such a glyph takes two units in a JavaScript string and one cell on the canvas.",
+      "file": "files/v4-emoji.json", "expected": "same",
+      "known": [
+        {"check": "open", "target": "index", "why": "index.html reads a row by UTF-16 unit, so each such glyph breaks into two cells and the row shifts. Already fixed in lab.html (Array.from in stringsToGrid); production gets it with the next promotion."}
+      ]
+    },
+    {
+      "id": "hand-emoji-no-size", "group": "Glyphs outside the basic plane",
+      "title": "The same drawing with no width in the file",
+      "source": "Hand-made. The expected result is the drawing as it is: 6 cells wide.",
+      "file": "files/hand-emoji-no-size.json", "expected": "files/hand-emoji-no-size.expected.json",
+      "known": [
+        {"check": "open", "why": "loadJSON takes a missing width from glyphs[0].length, which counts UTF-16 units: two such glyphs in the first row make the canvas 8 wide instead of 6. Files written by Blockmode always carry width, so only hand-made files meet this."}
+      ]
+    },
+    {
+      "id": "hand-odd-palette", "group": "Hand-made files that bend the rules",
+      "title": "A palette with a repeated key, an unknown key, a bad colour, a long name",
+      "source": "Hand-made. Only sound paints are kept; a cell naming a paint that is gone falls to the first one.",
+      "file": "files/hand-odd-palette.json", "expected": "files/hand-odd-palette.expected.json"
+    },
+    {
+      "id": "hand-ragged", "group": "Hand-made files that bend the rules",
+      "title": "Rows too short, too long and missing; an open frame that does not exist",
+      "source": "Hand-made. 6 by 4 cells declared; short rows are padded, long ones cut, frame 10 of 2 becomes frame 2, 25 Custom glyphs become 20.",
+      "file": "files/hand-ragged.json", "expected": "files/hand-ragged.expected.json"
+    }
+  ],
+  "autosaves": [
+    {
+      "id": "autosave-2026-07",
+      "title": "Two tabs as the first autosaving build stored them",
+      "source": "Genuine. Written to storage by build 271aefb (2026-07-08): four colour fields instead of a palette, no pin flags.",
+      "file": "autosave/autosave-2026-07.json", "expected": "autosave/autosave-2026-07.expected.json"
+    },
+    {
+      "id": "autosave-2026-09",
+      "title": "Two tabs as the first sixteen-paint build stored them",
+      "source": "Genuine. Written to storage by build 8a4b913 (2026-09-11): a palette, no pin flags.",
+      "file": "autosave/autosave-2026-09.json", "expected": "autosave/autosave-2026-09.expected.json"
+    },
+    {
+      "id": "autosave-today",
+      "title": "Three tabs as today's editor stores them",
+      "source": "Genuine. Written to storage by today's lab (c5f1f7c). This is the shape your own unsaved sprites are in now; Compact save has to keep reading it.",
+      "file": "autosave/autosave-today.json", "expected": "autosave/autosave-today.expected.json"
+    }
+  ],
+  "refusals": [
+    {
+      "id": "refuse-not-json",
+      "title": "Text that is not JSON",
+      "source": "The box holds: this is not a sprite",
+      "text": "this is not a sprite"
+    },
+    {
+      "id": "refuse-empty-object",
+      "title": "JSON with no drawing in it",
+      "source": "The box holds: {}",
+      "text": "{}",
+      "known": [
+        {"check": "untouched", "why": "loadJSON writes the ID, the palette, the background and the pin flags into the open sprite before it finds out the file has no usable drawing. The alert appears and the screen still shows the old ID and paints, yet the sprite underneath has lost its ID, its added paints and its background, and the next Save File or autosave writes it that way. One Undo brings everything back (checked by hand)."}
+      ]
+    },
+    {
+      "id": "refuse-too-wide",
+      "title": "A canvas wider than the editor allows",
+      "source": "The box holds a 513 by 1 sprite; the loader's limit is 512.",
+      "text": "{\"id\":\"wide\",\"width\":513,\"height\":1,\"glyphs\":[\"█\"]}",
+      "known": [
+        {"check": "untouched", "why": "Same defect as the case above: the refused file's ID and colours are already in the open sprite when the size check stops the load."}
+      ]
+    }
+  ]
+}

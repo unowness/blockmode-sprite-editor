@@ -1,0 +1,127 @@
+{
+  "version": 3,
+  "id": "hero walk 2",
+  "width": 12,
+  "height": 5,
+  "body_color": "#e76f51",
+  "accent_color": "#f4a261",
+  "decoration_color": "#2a9d8f",
+  "extra_color": "#264653",
+  "background_color": "#1d1f21",
+  "fps": 10,
+  "active": 1,
+  "custom_glyphs": [
+    "◆",
+    "",
+    "♥",
+    "",
+    "",
+    "☻",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "✚"
+  ],
+  "frames": [
+    {
+      "glyphs": [
+        "   ▗▄▄▄▄▖   ",
+        "  ▐█◆██◆█▌  ",
+        "   ▜█♥♥█▛   ",
+        "  ▗▟████▙▖  ",
+        "  ▀▘ ▝▘ ▝▀  "
+      ],
+      "colors": [
+        "   bbbbbb   ",
+        "  bbebbebb  ",
+        "   bbaabb   ",
+        "  ddbbbbdd  ",
+        "  ee ee ee  "
+      ],
+      "accent_mask": [
+        "            ",
+        "            ",
+        "     XX     ",
+        "            ",
+        "            "
+      ]
+    },
+    {
+      "glyphs": [
+        "   ▗▄▄▄▄▖   ",
+        "  ▐█◆██◆█▌  ",
+        "   ▜█♥♥█▛   ",
+        "  ▗▟████▙▖  ",
+        "   ▀▘▝▘▝▀   "
+      ],
+      "colors": [
+        "   bbbbbb   ",
+        "  bbebbebb  ",
+        "   bbaabb   ",
+        "  ddbbbbdd  ",
+        "   eeeeee   "
+      ],
+      "accent_mask": [
+        "            ",
+        "            ",
+        "     XX     ",
+        "            ",
+        "            "
+      ]
+    },
+    {
+      "glyphs": [
+        "   ▗▄▄▄▄▖   ",
+        "  ▐█☻██☻█▌  ",
+        "   ▜█✚✚█▛   ",
+        "  ▗▟████▙▖  ",
+        "  ▀▘ ▝▘ ▝▀  "
+      ],
+      "colors": [
+        "   bbbbbb   ",
+        "  bbdbbdbb  ",
+        "   bbeebb   ",
+        "  aabbbbaa  ",
+        "  ee ee ee  "
+      ],
+      "accent_mask": [
+        "            ",
+        "            ",
+        "            ",
+        "  XX    XX  ",
+        "            "
+      ]
+    }
+  ],
+  "glyphs": [
+    "   ▗▄▄▄▄▖   ",
+    "  ▐█◆██◆█▌  ",
+    "   ▜█♥♥█▛   ",
+    "  ▗▟████▙▖  ",
+    "   ▀▘▝▘▝▀   "
+  ],
+  "colors": [
+    "   bbbbbb   ",
+    "  bbebbebb  ",
+    "   bbaabb   ",
+    "  ddbbbbdd  ",
+    "   eeeeee   "
+  ],
+  "accent_mask": [
+    "            ",
+    "            ",
+    "     XX     ",
+    "            ",
+    "            "
+  ]
+}

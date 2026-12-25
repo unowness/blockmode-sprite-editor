@@ -1,0 +1,50 @@
+{
+  "version": 4,
+  "id": "odd palette",
+  "width": 5,
+  "height": 2,
+  "palette": [
+    {
+      "key": "a",
+      "name": "Glow",
+      "color": "#FFAA00"
+    },
+    {
+      "key": "a",
+      "name": "Twice",
+      "color": "#00FF00"
+    },
+    {
+      "key": "Z",
+      "name": "No such key",
+      "color": "#123456"
+    },
+    {
+      "key": "2",
+      "name": "Not a colour",
+      "color": "red"
+    },
+    {
+      "k": "1",
+      "name": "A very long paint name",
+      "color": "#3366cc"
+    },
+    {
+      "key": "d",
+      "color": "#8BBF05"
+    },
+    null
+  ],
+  "frames": [
+    {
+      "glyphs": [
+        "█████",
+        "▓▓ ▓▓"
+      ],
+      "colors": [
+        "ba12d",
+        "Zz dd"
+      ]
+    }
+  ]
+}

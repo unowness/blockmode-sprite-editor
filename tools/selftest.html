@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-selftest="idle">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blockmode — self-test</title>
+<!--
+  Self-test of the sprite file format.
+
+  Opens the editor in a frame, feeds it the files in tools/selftest/, and compares what the editor
+  gives back with what is stored beside each file. Nothing is checked by eye.
+
+      python3 -m http.server 4610          (from the repository root)
+      http://localhost:4610/tools/selftest.html                 the lab
+      http://localhost:4610/tools/selftest.html?target=index    production
+
+  The editor under test never sees the browser's storage. Before its own script runs, the frame
+  is given a stand-in for localStorage that lives in this page's memory, and the real one is made
+  read-only inside the frame. If the stand-in cannot be put in place the editor is not started.
+  The page reads every blockmode:* key before and after a run and reports the comparison.
+  It runs on a local address only: on the public site, where real saved work sits in the same
+  storage, it says so and starts nothing.
+
+  For a machine: <html data-selftest="pass | fail | refused | error"> and window.__selftest.
+  How to add a case: tools/selftest/cases.json.
+-->
+<style>
+  /* Fallbacks only, the light theme's values. The real tokens are read from the editor under test
+     when the page starts (adoptTokens): its own :root blocks, so this page follows the editor. */
+  :root{
+    --page:#F4F4F4;--tool-background:#FCFCFC;--btn-background:#FFFFFF;--stroke:#CECECE;
+    --stroke-hover:#BBBBBB;--stroke-focus:#8D8D8D;--main-text:#202020;--tool-text-id:#646464;
+    --accent:#0057F0;--accent-bg:transparent;--accent-edge:var(--accent);--accent-label:var(--accent);
+    --alert:#F05940;
+    --font-ui:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    --font-mono:"SF Mono",Menlo,"JetBrains Mono",monospace;
+    --r-tool:12px;--r-btn:4px;--space-cluster:8px;--space-section:40px;--space-frame:40px;--space-page:36px;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--page);color:var(--main-text);font-family:var(--font-ui);font-size:13px;line-height:1.5;}
+  .wrap{max-width:1040px;margin:0 auto;padding:var(--space-page) 40px 48px;}
+  header{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:var(--space-frame);}
+  .title{font-size:18px;font-weight:500;line-height:1.3;margin:0;}
+  .sub{margin:4px 0 0;color:var(--tool-text-id);}
+  .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+  .label{color:var(--tool-text-id);font-size:10px;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;}
+  .btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 9px;
+       font-family:var(--font-ui);font-size:13px;line-height:1;color:var(--main-text);text-decoration:none;
+       background:var(--btn-background);border:1px solid var(--stroke);border-radius:var(--r-btn);
+       cursor:pointer;white-space:nowrap;}
+  .btn:hover{border-color:var(--stroke-hover);}
+  .btn:focus-visible{outline:none;border-color:var(--stroke-focus);}
+  .btn.on{background:var(--accent-bg);border-color:var(--accent-edge);color:var(--accent-label);}
+
+  /* the verdict: one line, the only large type on the page */
+  .verdict{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;margin:0 0 var(--space-section);}
+  .verdict b{font-size:18px;font-weight:500;line-height:1.3;}
+  .verdict[data-status="fail"] b{color:#141414;background:var(--alert);border-radius:var(--r-btn);padding:0 8px;}
+  .verdict span{color:var(--tool-text-id);}
+
+  .group{margin:0 0 var(--space-section);}
+  .group > .label{display:block;margin:0 0 var(--space-cluster);}
+  .cases{list-style:none;margin:0;padding:0;background:var(--tool-background);
+         border:1px solid var(--stroke);border-radius:var(--r-tool);}
+  .case{padding:12px 16px;border-top:1px solid var(--stroke);}
+  .case:first-child{border-top:none;}
+  .case-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;}
+  .case-title{flex:1 1 280px;min-width:0;}
+  .case-src{margin:2px 0 0 60px;color:var(--tool-text-id);max-width:720px;}
+  .checks{display:flex;flex-wrap:wrap;gap:4px 12px;}
+
+  /* Colour is spent on failure only. A pass is grey text; a failure is the alert, filled, with
+     ink that clears 4.5:1 on it in both themes (#141414 on #F05940 is 5.4:1). */
+  .tag{flex:none;width:48px;font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--tool-text-id);}
+  .tag[data-status="fail"]{color:#141414;background:var(--alert);border-radius:var(--r-btn);text-align:center;}
+  .tag[data-status="known"],.tag[data-status="fixed"]{color:var(--main-text);}
+  .chk{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--tool-text-id);}
+  .chk[data-status="fail"]{color:#141414;background:var(--alert);border-radius:var(--r-btn);padding:0 4px;}
+  .chk[data-status="known"]{color:var(--main-text);text-decoration:underline;text-underline-offset:2px;}
+  .chk[data-status="fixed"]{color:var(--main-text);}
+  .chk[data-status="wait"]{opacity:.5;}
+
+  .why{margin:8px 0 0 60px;max-width:720px;}
+  .why .label{margin-right:8px;}
+  .diff{margin:8px 0 0 60px;padding:0;list-style:none;font-family:var(--font-mono);font-size:12px;line-height:1.5;}
+  .diff li{margin:0 0 8px;}
+  .diff .where{font-family:var(--font-ui);font-size:13px;}
+  .diff pre{margin:0;font:inherit;white-space:pre-wrap;word-break:break-all;}
+  .diff .side{color:var(--tool-text-id);}
+
+  .foot{color:var(--tool-text-id);max-width:720px;}
+  /* the editor under test: laid out (it measures its own cells) but out of sight */
+  #bench{position:fixed;left:-20000px;top:0;width:1280px;height:900px;overflow:hidden;visibility:hidden;}
+  #bench iframe{width:1280px;height:900px;border:0;}
+  @media (max-width:600px){.wrap{padding-left:16px;padding-right:16px;}.case-src,.why,.diff{margin-left:0;}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div>
+      <h1 class="title">Self-test</h1>
+      <p class="sub">Sprite files of every version are opened, saved and compared. <span id="editorname"></span></p>
+    </div>
+    <div class="bar">
+      <span class="label">Editor</span>
+      <a class="btn" id="t-lab" href="?target=lab">lab.html</a>
+      <a class="btn" id="t-index" href="?target=index">index.html</a>
+      <button class="btn" id="again" type="button">Run again</button>
+    </div>
+  </header>
+  <p class="verdict" id="verdict" role="status" aria-live="polite"><b>Running</b><span></span></p>
+  <div id="groups"></div>
+  <p class="foot" id="storagenote"></p>
+</main>
+<div id="bench" aria-hidden="true"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   1. Which editor
+   ============================================================ */
+var TARGETS={
+  lab:  {file:'../lab.html',  prefix:'blockmode:lab:'},
+  index:{file:'../index.html',prefix:'blockmode:'}
+};
+var query=new URLSearchParams(location.search);
+var targetName=TARGETS[query.get('target')]?query.get('target'):'lab';
+var target=TARGETS[targetName];
+var editorUrl=new URL(target.file,location.href).href;
+var KEY=target.prefix+'v1';              /* where this editor keeps its autosave */
+var only=query.get('case');              /* ?case=<id> runs one case */
+
+var root=document.documentElement;
+var result=window.__selftest={state:'running',target:targetName,editor:editorUrl,key:KEY,
+  total:0,passed:0,failed:0,known:0,fixed:0,ms:0,cases:[],storage:null,stripped:[],error:null};
+
+function $(id){return document.getElementById(id);}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+async function until(test,ms,what){
+  var t0=performance.now();
+  while(!test()){
+    if(performance.now()-t0>ms)throw new Error(what);
+    await sleep(10);
+  }
+}
+async function getText(url){
+  var r=await fetch(url,{cache:'no-store'});
+  if(!r.ok)throw new Error(url+' answered '+r.status);
+  return r.text();
+}
+
+/* ============================================================
+   2. Storage: the browser's own is only ever read here
+   ============================================================ */
+function readBrowserStorage(){
+  var out={};
+  try{
+    for(var i=0;i<localStorage.length;i++){
+      var k=localStorage.key(i);
+      if(k.indexOf('blockmode:')===0)out[k]=localStorage.getItem(k);
+    }
+  }catch(e){return null;}   /* storage switched off: nothing to protect, nothing to compare */
+  return out;
+}
+/* The stand-in the editor gets instead. Same five methods, a Map behind them, and a log of what
+   was written and when, which is how the autosave checks know a write happened.
+   It is as small as the real thing: a page may keep 5,242,880 characters, keys and values
+   together (measured in Chrome 159; other browsers were not measured), and a write past that
+   is refused with the same error. */
+var QUOTA=5242880;
+function makeStorage(seed){
+  var map=new Map(),log=[];
+  var s={
+    __blockmodeSelftest:true,
+    getItem:function(k){k=String(k);return map.has(k)?map.get(k):null;},
+    setItem:function(k,v){
+      k=String(k);v=String(v);
+      var total=k.length+v.length;
+      map.forEach(function(val,key){if(key!==k)total+=key.length+val.length;});
+      if(total>QUOTA){
+        log.push({key:k,at:performance.now(),size:v.length,refused:true});
+        throw new DOMException('The quota has been exceeded.','QuotaExceededError');
+      }
+      map.set(k,v);log.push({key:k,at:performance.now(),size:v.length});
+    },
+    removeItem:function(k){map.delete(String(k));},
+    clear:function(){map.clear();},
+    key:function(i){return Array.from(map.keys())[i]||null;},
+    log:log
+  };
+  Object.defineProperty(s,'length',{get:function(){return map.size;}});
+  /* a returning visitor: the first-visit overlay stays closed, the theme stays the default (light),
+     so the colours an old file does not name are always the light set's */
+  map.set(target.prefix+'onboarded','1');
+  Object.keys(seed||{}).forEach(function(k){map.set(k,seed[k]);});
+  return s;
+}
+
+/* ============================================================
+   3. The editor in a frame
+   ============================================================ */
+/* Runs inside the frame, before anything of the editor's. Stringified into the editor's HTML. */
+function prelude(){
+  var s=null,ok=false,why='';
+  try{
+    s=window.parent.__blockmodeSelftestHost.take();
+    var fake=s.storage;
+    Object.defineProperty(window,'localStorage',{configurable:true,enumerable:true,get:function(){return fake;}});
+    /* second lock: the browser's own storage object cannot be written from this frame at all */
+    var proto=window.Storage&&window.Storage.prototype;
+    if(proto)['setItem','removeItem','clear'].forEach(function(m){
+      proto[m]=function(){throw new Error('self-test: browser storage is read-only in this frame');};
+    });
+    /* the same bare name the editor uses */
+    ok=(localStorage===fake)&&fake.__blockmodeSelftest===true;
+    if(!ok)why='the stand-in did not take the place of localStorage';
+  }catch(e){why=String((e&&e.message)||e);}
+  if(!ok){
+    if(s)s.refused=why||'unknown';
+    document.write('<plaintext style="display:none">');   /* the rest of the document is text now: no editor script runs */
+    return;
+  }
+  s.isolated=true;s.win=window;
+  /* a dialog would stop the run and wait for a person */
+  window.alert=function(m){s.dialogs.push({type:'alert',message:String(m)});};
+  window.confirm=function(m){s.dialogs.push({type:'confirm',message:String(m)});return true;};
+  window.prompt=function(m){s.dialogs.push({type:'prompt',message:String(m)});return null;};
+  /* Save File ends in a click on a download link; the file is kept here instead of on disk */
+  var made={},make=URL.createObjectURL;
+  URL.createObjectURL=function(b){var u=make.call(URL,b);made[u]=b;return u;};
+  var anchorClick=HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click=function(){
+    if(this.hasAttribute('download')&&made[this.href]){s.downloads.push({name:this.download,blob:made[this.href]});return;}
+    return anchorClick.call(this);
+  };
+  /* Import ends in the system file picker; note that it was asked for, do not open it */
+  var inputClick=HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click=function(){
+    if(this.type==='file'){s.pickers.push(this.id||'');return;}
+    return inputClick.call(this);
+  };
+  window.addEventListener('error',function(e){s.errors.push(String(e.message||e));});
+  document.addEventListener('DOMContentLoaded',function(){s.ready();});
+}
+
+var host=window.__blockmodeSelftestHost={pending:null,take:function(){var p=this.pending;this.pending=null;return p;}};
+var editorHtml='';
+
+/* The editor's file as served, with three additions and nothing else changed: the prelude as the
+   first thing in <head>, a <base> so its relative paths still resolve, and third-party scripts
+   (the analytics beacon in production) taken out so a test run is not counted as a visit. */
+function prepare(source){
+  var at=source.search(/<head[^>]*>/i);
+  if(at<0)throw new Error('the editor file has no <head>');
+  at+=source.match(/<head[^>]*>/i)[0].length;
+  var html=source.slice(0,at)+'<base href="'+editorUrl+'"><script>('+prelude.toString()+')();<\/script>'+source.slice(at);
+  return html.replace(/<script\b[^>]*\bsrc=(['"])(https?:)?\/\/[^'"]+\1[^>]*>\s*<\/script>/gi,function(tag){
+    result.stripped.push(tag.slice(0,120));return '';
+  });
+}
+
+function Refused(why){this.message=why;this.refused=true;}
+
+async function openEditor(storage){
+  var s={storage:storage,dialogs:[],downloads:[],pickers:[],errors:[],refused:null,isolated:false,win:null,ready:null};
+  var ready=new Promise(function(r){s.ready=r;});
+  var frame=document.createElement('iframe');
+  frame.tabIndex=-1;
+  var loaded=new Promise(function(r){frame.addEventListener('load',r,{once:true});});
+  host.pending=s;
+  frame.srcdoc=editorHtml;
+  $('bench').appendChild(frame);
+  await Promise.race([ready,loaded]);
+  host.pending=null;
+  if(!s.isolated){frame.remove();throw new Refused(s.refused||'the stand-in script did not run in the frame');}
+  return {frame:frame,s:s,w:s.win,doc:s.win.document,storage:storage};
+}
+/* Leaves the way a tab is left: a real navigation, so the editor gets its pagehide. */
+async function closeEditor(ed){
+  if(!ed||!ed.frame.isConnected)return;
+  var gone=new Promise(function(r){ed.frame.addEventListener('load',r,{once:true});});
+  try{ed.w.location.replace('about:blank');await Promise.race([gone,sleep(1500)]);}catch(e){}
+  ed.frame.remove();
+}
+
+/* ---- what the self-test needs from the editor: these ids, nothing else ---- */
+function need(ed,id){
+  var el=ed.doc.getElementById(id);
+  if(!el)throw new Error('the editor has no #'+id+'; the self-test drives it through that control');
+  return el;
+}
+/* The document as Save File writes it. This is the read-back for every comparison. */
+async function saveFile(ed){
+  if(ed.s.errors.length)throw new Error('the editor threw: '+ed.s.errors.join(' | '));
+  var n=ed.s.downloads.length;
+  need(ed,'hsave').click();
+  if(ed.s.downloads.length!==n+1)throw new Error('Save File did not write a file');
+  var d=ed.s.downloads[n],text=await d.blob.text();
+  return {name:d.name,text:text,data:JSON.parse(text)};
+}
+/* Paste into the JSON box and press its button (Update). Returns the dialogs it raised. */
+function pasteFile(ed,text){
+  var out=need(ed,'out'),btn=need(ed,'load'),d=ed.s.dialogs.length,p=ed.s.pickers.length;
+  out.value=text;
+  out.dispatchEvent(new ed.w.Event('input',{bubbles:true}));
+  btn.click();
+  if(ed.s.pickers.length!==p)throw new Error('the JSON box did not take the pasted text: its button opened the file picker instead');
+  return ed.s.dialogs.slice(d);
+}
+/* Import: the button must ask for the picker, then the chosen file arrives as a change event. */
+async function importFile(ed,text,name){
+  var input=need(ed,'loadfile'),out=need(ed,'out'),d=ed.s.dialogs.length,p=ed.s.pickers.length;
+  need(ed,'himport').click();
+  if(ed.s.pickers.length!==p+1)throw new Error('Import did not ask for a file');
+  var waiting='self-test: waiting for the file';
+  out.value=waiting;
+  var dt=new ed.w.DataTransfer();
+  dt.items.add(new ed.w.File([text],name||'sprite.json',{type:'application/json'}));
+  input.files=dt.files;
+  input.dispatchEvent(new ed.w.Event('change',{bubbles:true}));
+  await until(function(){return out.value!==waiting;},3000,'Import did not read the file');
+  return ed.s.dialogs.slice(d);
+}
+function tabButtons(ed){need(ed,'tabs');return Array.prototype.slice.call(ed.doc.querySelectorAll('#tabs .tab'));}
+function activeTab(ed){var t=tabButtons(ed);for(var i=0;i<t.length;i++)if(t[i].classList.contains('on'))return i;return -1;}
+/* Every tab as a saved file, and which one is open. */
+async function readTabs(ed){
+  var open=activeTab(ed),n=tabButtons(ed).length,docs=[];
+  for(var i=0;i<n;i++){tabButtons(ed)[i].click();docs.push((await saveFile(ed)).data);}
+  if(open>=0)tabButtons(ed)[open].click();
+  return {active:open,tabs:docs};
+}
+function said(dialogs){return dialogs.map(function(d){return d.type+': '+d.message;}).join(' | ');}
+
+/* ============================================================
+   4. Comparing two documents as data
+   ============================================================ */
+function kind(v){return v===null?'null':Array.isArray(v)?'array':typeof v;}
+function diff(expected,actual,path,out){
+  out=out||[];path=path||'';
+  var ke=kind(expected),ka=kind(actual);
+  if(ke!==ka){out.push({path:path,expected:expected,actual:actual});return out;}
+  if(ke==='array'){
+    if(expected.length!==actual.length)out.push({path:path,count:true,expected:expected.length,actual:actual.length});
+    for(var i=0;i<Math.max(expected.length,actual.length);i++){
+      if(i>=expected.length)out.push({path:path+'['+i+']',expected:undefined,actual:actual[i]});
+      else if(i>=actual.length)out.push({path:path+'['+i+']',expected:expected[i],actual:undefined});
+      else diff(expected[i],actual[i],path+'['+i+']',out);
+    }
+    return out;
+  }
+  if(ke==='object'){
+    var keys=Object.keys(expected);
+    Object.keys(actual).forEach(function(k){if(keys.indexOf(k)<0)keys.push(k);});
+    keys.forEach(function(k){
+      var p=path?path+'.'+k:k;
+      if(!(k in actual))out.push({path:p,expected:expected[k],actual:undefined});
+      else if(!(k in expected))out.push({path:p,expected:undefined,actual:actual[k]});
+      else diff(expected[k],actual[k],p,out);
+    });
+    return out;
+  }
+  if(expected!==actual){
+    var d={path:path,expected:expected,actual:actual};
+    if(ke==='string'&&/(glyphs|colors|accent_mask)\[\d+\]$/.test(path)){   /* a row: the first cell that differs, counted in glyphs, not in UTF-16 units */
+      var a=Array.from(expected),b=Array.from(actual),c=0;
+      while(c<a.length&&c<b.length&&a[c]===b[c])c++;
+      d.col=c;
+    }
+    out.push(d);
+  }
+  return out;
+}
+/* "frames[2].glyphs[3]" as a person would say it */
+function where(d){
+  var p=d.path
+    .replace(/^tabs\[(\d+)\]\.?/,function(m,i){return 'tab '+(+i+1)+' · ';})
+    .replace(/^frames\[(\d+)\]\.(glyphs|colors|accent_mask)\[(\d+)\]$/,function(m,f,k,r){return 'frame '+(+f+1)+' · '+k+' · row '+(+r+1);})
+    .replace(/^frames\[(\d+)\]\.?/,function(m,f){return 'frame '+(+f+1)+' · ';})
+    .replace(/^(glyphs|colors|accent_mask)\[(\d+)\]$/,function(m,k,r){return 'copy of the open frame · '+k+' · row '+(+r+1);})
+    .replace(/^palette\[(\d+)\]\.?/,function(m,i){return 'palette · paint '+(+i+1)+' · ';})
+    .replace(/\[(\d+)\]/g,function(m,i){return ' · item '+(+i+1);})
+    .replace(/ · $/,'');
+  p=p||'the document';
+  if(d.count)p+=' · how many';
+  if(typeof d.col==='number')p+=' · cell '+(d.col+1);
+  return p;
+}
+function show(v){return v===undefined?'(nothing)':JSON.stringify(v);}
+
+/* ============================================================
+   5. Cases
+   ============================================================ */
+var groups=[];   /* [{title, items:[{id,title,source,tag,checks:[]}]}] for the page */
+function knownFor(item,check){
+  var list=item.known||[];
+  for(var i=0;i<list.length;i++){
+    var k=list[i];
+    if((k.check===check||k.check==='*')&&(!k.target||k.target===targetName))return k;
+  }
+  return null;
+}
+/* One check = one counted case. `run` returns a list of differences (empty = pass) or throws. */
+async function check(item,id,label,run){
+  var t0=performance.now(),diffs=[],error=null,actual;
+  var c={id:item.id+'/'+id,file:item.id,check:id,label:label,status:'wait',diffs:[],error:null,known:null,ms:0};
+  item.checks.push(c);render();
+  try{var r=await run();diffs=(r&&r.diffs)||r||[];actual=r&&r.actual;}
+  catch(e){if(e&&e.refused)throw e;error=String((e&&e.message)||e);}
+  var failed=!!error||diffs.length>0,k=knownFor(item,id);
+  c.status=failed?(k?'known':'fail'):(k?'fixed':'pass');
+  c.known=k?k.why:null;c.error=error;c.ms=Math.round(performance.now()-t0);
+  c.diffs=diffs.slice(0,40).map(function(d){return {path:d.path,where:where(d),expected:d.expected,actual:d.actual};});
+  c.more=Math.max(0,diffs.length-40);
+  if(actual!==undefined)c.document=actual;   /* what the editor made of the file, whole */
+  result.cases.push(c);
+  result.total++;
+  if(c.status==='pass')result.passed++;else if(c.status==='fail')result.failed++;
+  else if(c.status==='known')result.known++;else{result.fixed++;result.passed++;}
+  render();
+  return !failed;
+}
+function notRun(item,id,label,why){return check(item,id,label,function(){throw new Error('not run: '+why);});}
+
+/* A case that cannot even be set up is a failed check of its own, and the run goes on. */
+async function guarded(item,group,fn){
+  if(group.items.indexOf(item)<0)group.items.push(item);
+  item.checks=item.checks||[];
+  var open=[];   /* every editor the case starts, so none is left behind */
+  async function editor(storage){var ed=await openEditor(storage);open.push(ed);return ed;}
+  try{await fn(editor);}
+  catch(e){
+    if(e&&e.refused)throw e;
+    await check(item,'setup','setup',function(){throw e;});
+  }
+  finally{for(var i=0;i<open.length;i++)await closeEditor(open[i]);}
+}
+
+/* ---- a sprite file: opens as expected, survives a reload, a second pass, Save File / Import ---- */
+function runFile(item,group){return guarded(item,group,async function(editor){
+  var text=await getText('selftest/'+item.file);
+  var expected=item.expected==='same'?JSON.parse(text):JSON.parse(await getText('selftest/'+item.expected));
+  var store=makeStorage(),ed=await editor(store),saved=null;
+
+  await check(item,'open','opens',async function(){
+    var dialogs=pasteFile(ed,text);
+    if(dialogs.length)throw new Error('the editor refused the file ('+said(dialogs)+')');
+    saved=await saveFile(ed);
+    var diffs=diff(expected,saved.data);
+    /* the JSON box is what Copy hands out: it has to show the same document */
+    diff(saved.data,JSON.parse(need(ed,'out').value),'json box').forEach(function(d){diffs.push(d);});
+    return {diffs:diffs,actual:saved.data};
+  });
+  if(!saved){
+    await notRun(item,'autosave','autosave','the file did not open');
+    await notRun(item,'again','second pass','the file did not open');
+    await notRun(item,'file','save file','the file did not open');
+    return;
+  }
+
+  /* autosave: leave the page at once, so the write is the one made on the way out; then start again */
+  await check(item,'autosave','autosave',async function(){
+    await closeEditor(ed);
+    if(store.getItem(KEY)===null)throw new Error(leftNothing(store));
+    return diff(saved.data,(await saveFile(await editor(store))).data);
+  });
+
+  /* second pass: what the editor wrote goes into a fresh editor and must come out the same */
+  await check(item,'again','second pass',async function(){
+    var fresh=await editor(makeStorage());
+    var dialogs=pasteFile(fresh,saved.text);
+    if(dialogs.length)throw new Error('the editor refused its own file ('+said(dialogs)+')');
+    return diff(saved.data,(await saveFile(fresh)).data);
+  });
+
+  /* Save File, then Import of that very file, in a fresh editor */
+  await check(item,'file','save file',async function(){
+    var fresh=await editor(makeStorage());
+    var dialogs=await importFile(fresh,saved.text,saved.name);
+    if(dialogs.length)throw new Error('Import refused the saved file ('+said(dialogs)+')');
+    return diff(saved.data,(await saveFile(fresh)).data);
+  });
+});}
+
+/* why the key is empty after the page was left */
+function leftNothing(store){
+  var no=store.log.filter(function(e){return e.key===KEY&&e.refused;}).pop();
+  return no?'the autosave was refused: it is '+no.size.toLocaleString('en-US')+' characters and a page may keep '+QUOTA.toLocaleString('en-US')+'. The editor says nothing; a reload brings back the last state that fitted'
+    :'nothing was written under '+KEY+' when the page was left';
+}
+
+/* ---- the largest sprites: drawn here by rule, not stored as files ---- */
+function largeSprite(plain,item){
+  var doc=JSON.parse(plain),w=item.width,h=item.height,G=['█','▓','▒','░',' '],K='bade',frames=[];
+  for(var f=0;f<item.frames;f++){
+    var glyphs=[],colors=[],mask=[];
+    for(var y=0;y<h;y++){
+      var g='',c='',m='';
+      for(var x=0;x<w;x++){
+        var ch=G[(x*7+y*13+f*3)%5],k=K[(x+y+f)%4];
+        g+=ch;c+=ch===' '?' ':k;m+=(k==='a'&&ch!==' ')?'X':' ';
+      }
+      glyphs.push(g);colors.push(c);mask.push(m);
+    }
+    frames.push({glyphs:glyphs,colors:colors,accent_mask:mask});
+  }
+  doc.id=item.id;doc.width=w;doc.height=h;doc.active=0;doc.frames=frames;
+  doc.glyphs=frames[0].glyphs;doc.colors=frames[0].colors;doc.accent_mask=frames[0].accent_mask;
+  return doc;
+}
+function runLarge(item,group,plain){return guarded(item,group,async function(editor){
+  var expected=largeSprite(plain,item),store=makeStorage(),ed=await editor(store),saved=null;
+  await check(item,'open','opens',async function(){
+    var dialogs=pasteFile(ed,JSON.stringify(expected));
+    if(dialogs.length)throw new Error('the editor refused the file ('+said(dialogs)+')');
+    saved=await saveFile(ed);
+    return diff(expected,saved.data);
+  });
+  await check(item,'autosave','autosave',async function(){
+    if(!saved)throw new Error('not run: the file did not open');
+    await closeEditor(ed);
+    if(store.getItem(KEY)===null)throw new Error(leftNothing(store));
+    return diff(saved.data,(await saveFile(await editor(store))).data);
+  });
+});}
+
+/* ---- stored work: a value as an older build left it in storage is found by today's editor ---- */
+function runAutosave(item,group){return guarded(item,group,async function(editor){
+  var raw=await getText('selftest/'+item.file);
+  var expected=JSON.parse(await getText('selftest/'+item.expected));
+  var seed={};seed[KEY]=raw;
+  var store=makeStorage(seed),ed=await editor(store),got=null;
+  await check(item,'restore','restores',async function(){
+    got=await readTabs(ed);
+    return {diffs:diff(expected,got),actual:got};
+  });
+  /* leaving rewrites it in today's shape; the next start has to read that too */
+  await check(item,'reload','reload',async function(){
+    if(!got)throw new Error('not run: nothing was restored');
+    await closeEditor(ed);
+    return diff(got,await readTabs(await editor(store)));
+  });
+});}
+
+/* ---- a file the editor must refuse, and what is open must stay as it was ---- */
+function runRefusal(item,group,baseText){return guarded(item,group,async function(editor){
+  var ed=await editor(makeStorage());
+  pasteFile(ed,baseText);
+  var before=await saveFile(ed);
+  await check(item,'refused','refused',async function(){
+    if(!pasteFile(ed,item.text).length)throw new Error('the editor took the file without a word');
+    return [];
+  });
+  await check(item,'untouched','open sprite untouched',async function(){
+    return diff(before.data,(await saveFile(ed)).data);
+  });
+});}
+
+/* ---- Undo and Redo around opening a file ---- */
+function runUndo(item,group,firstText,secondText){return guarded(item,group,async function(editor){
+  var ed=await editor(makeStorage());
+  pasteFile(ed,firstText);var first=await saveFile(ed);
+  pasteFile(ed,secondText);var second=await saveFile(ed);
+  await check(item,'undo','undo',async function(){
+    need(ed,'undo').click();
+    return diff(first.data,(await saveFile(ed)).data);
+  });
+  await check(item,'redo','redo',async function(){
+    need(ed,'redo').click();
+    return diff(second.data,(await saveFile(ed)).data);
+  });
+});}
+
+/* ---- the three moments an autosave is written, each on its own ---- */
+function runTriggers(item,group,text){return guarded(item,group,async function(editor){
+  function writes(store){return store.log.filter(function(e){return e.key===KEY;}).length;}
+  await check(item,'timer','after a change',async function(){
+    var store=makeStorage(),ed=await editor(store),n=writes(store);
+    pasteFile(ed,text);
+    await until(function(){return writes(store)>n;},4000,'no autosave under '+KEY+' within 4 s of a change');
+    return [];   /* what the value looks like is the editor's business; that it was written is ours */
+  });
+  /* The other two are told to the editor as the browser would tell it, one event at a time and
+     before the timer above can fire, so each handler is seen working alone. */
+  await check(item,'hidden','tab goes to the background',async function(){
+    var store=makeStorage(),ed=await editor(store);
+    pasteFile(ed,text);
+    var n=writes(store);
+    Object.defineProperty(ed.doc,'visibilityState',{configurable:true,get:function(){return 'hidden';}});
+    ed.doc.dispatchEvent(new ed.w.Event('visibilitychange',{bubbles:true}));
+    if(writes(store)===n)throw new Error('hiding the tab wrote nothing under '+KEY);
+    return [];
+  });
+  await check(item,'leave','page is left',async function(){
+    var store=makeStorage(),ed=await editor(store);
+    pasteFile(ed,text);
+    var n=writes(store);
+    ed.w.dispatchEvent(new ed.w.Event('pagehide'));
+    if(writes(store)===n)throw new Error('leaving the page wrote nothing under '+KEY);
+    return [];
+  });
+});}
+
+/* ============================================================
+   6. The page
+   ============================================================ */
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+/* a row wears its worst check */
+function statusOf(item){
+  var rank=['pass','fixed','known','wait','fail'],worst=item.checks.length?0:3;
+  item.checks.forEach(function(c){worst=Math.max(worst,rank.indexOf(c.status));});
+  return rank[worst];
+}
+var WORD={wait:'…',pass:'pass',fail:'fail',known:'known',fixed:'fixed'};
+function render(){
+  var box=$('groups');box.textContent='';
+  groups.forEach(function(g){
+    if(!g.items.length)return;
+    var sec=el('section','group');sec.appendChild(el('h2','label',g.title));
+    var ol=el('ol','cases');sec.appendChild(ol);
+    g.items.forEach(function(item){
+      var st=statusOf(item),li=el('li','case');li.dataset.status=st;li.dataset.case=item.id;
+      var head=el('div','case-head');
+      var tag=el('span','tag',WORD[st]);tag.dataset.status=st;head.appendChild(tag);
+      head.appendChild(el('span','case-title',item.title));
+      var checks=el('span','checks');
+      item.checks.forEach(function(c){var k=el('span','chk',c.label);k.dataset.status=c.status;checks.appendChild(k);});
+      head.appendChild(checks);li.appendChild(head);
+      if(item.source)li.appendChild(el('p','case-src',item.source));
+      item.checks.forEach(function(c){
+        if(c.status==='pass'||c.status==='wait')return;
+        var why=el('p','why');
+        why.appendChild(el('span','label',c.label));
+        why.appendChild(document.createTextNode(
+          c.status==='fixed'?'Passes now. It is marked as a known defect in cases.json: remove the mark. ('+c.known+')':
+          c.status==='known'?'Known defect, not fixed: '+c.known:
+          c.error?c.error:(c.diffs.length+c.more)+' difference'+(c.diffs.length+c.more===1?'':'s')));
+        li.appendChild(why);
+        if(c.status==='known'&&c.error)li.appendChild(el('p','why',c.error));
+        if(!c.diffs.length)return;
+        var ul=el('ul','diff');
+        var shown=c.status==='known'?3:8;
+        c.diffs.slice(0,shown).forEach(function(d){
+          var row=el('li');row.appendChild(el('div','where',d.where));
+          var pre=el('pre');
+          pre.appendChild(el('span','side','expected  '));pre.appendChild(document.createTextNode(show(d.expected)+'\n'));
+          pre.appendChild(el('span','side','got       '));pre.appendChild(document.createTextNode(show(d.actual)));
+          row.appendChild(pre);ul.appendChild(row);
+        });
+        var rest=c.diffs.length+c.more-shown;
+        if(rest>0)ul.appendChild(el('li','side','and '+rest+' more (all of them are in window.__selftest)'));
+        li.appendChild(ul);
+      });
+      ol.appendChild(li);
+    });
+    box.appendChild(sec);
+  });
+  var v=$('verdict'),b=v.querySelector('b'),sp=v.querySelector('span');
+  if(result.state==='running'){b.textContent='Running';sp.textContent=result.total+' checks so far';return;}
+  if(result.state==='refused'||result.state==='error'){b.textContent=result.state==='refused'?'Not run':'Stopped';sp.textContent=result.error;return;}
+  /* A known defect is a check that fails, so "all pass" is only said when there is none. */
+  function n(count,one,many){return count+' '+(count===1?one:many);}
+  v.dataset.status=result.failed?'fail':'pass';
+  b.textContent=result.failed?n(result.failed,'check fails','checks fail')+' of '+result.total:
+    result.known?result.passed+' of '+result.total+' checks pass':'All '+result.total+' checks pass';
+  var parts=[];
+  if(result.failed)parts.push(result.passed+' pass');
+  if(result.known)parts.push(result.failed?n(result.known,'known defect','known defects'):
+    'the other '+n(result.known,'is a known defect','are known defects')+', not fixed');
+  if(result.fixed)parts.push(n(result.fixed,'known defect no longer fails','known defects no longer fail'));
+  parts.push((result.ms/1000).toFixed(1)+' s');
+  sp.textContent=parts.join(' · ');
+}
+/* The editor's own tokens: every rule of its stylesheet whose selector is :root or :root[data-theme]. */
+function adoptTokens(source){
+  try{
+    var css=(source.match(/<style[^>]*>([\s\S]*?)<\/style>/i)||[])[1];
+    if(!css||!window.CSSStyleSheet||!document.adoptedStyleSheets)return;
+    var all=new CSSStyleSheet(),mine=new CSSStyleSheet();all.replaceSync(css);
+    Array.prototype.forEach.call(all.cssRules,function(r){
+      if(r.selectorText&&/^:root(\[data-theme="?\w+"?\])?$/.test(r.selectorText.trim()))mine.insertRule(r.cssText,mine.cssRules.length);
+    });
+    document.adoptedStyleSheets=[mine];
+  }catch(e){}
+}
+
+/* ============================================================
+   7. Run
+   ============================================================ */
+/* Saved work lives in browser storage under the public address and in the Mac app. The stand-in
+   keeps the editor under test away from it, and that was proven in Chrome only; so on any address
+   that is not this machine or the local network the page starts nothing at all. */
+function localHost(h){
+  return h==='localhost'||h==='127.0.0.1'||h==='[::1]'||/\.localhost$/.test(h)||
+    /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(h);
+}
+var HOWTO='run "python3 -m http.server 4610" in the repository folder, then open http://localhost:4610/tools/selftest.html';
+
+async function runCases(){
+  if(location.protocol==='file:')
+    throw new Refused('Open this page from a local server, not as a file: '+HOWTO);
+  if(!localHost(location.hostname))
+    throw new Refused('This page runs on a local address only. On '+location.hostname+' the editor keeps real saved work in this browser, and the test does not start an editor there. On your own machine: '+HOWTO);
+  var source=await getText(editorUrl);
+  adoptTokens(source);
+  editorHtml=prepare(source);
+  var cases=JSON.parse(await getText('selftest/cases.json'));
+  function wanted(item){return !only||item.id===only;}
+  function group(title){var g={title:title,items:[]};groups.push(g);return g;}
+
+  var byGroup={},g,i;
+  cases.files.forEach(function(f){(byGroup[f.group]=byGroup[f.group]||[]).push(f);});
+  for(var name in byGroup){
+    g=group(name);
+    for(i=0;i<byGroup[name].length;i++)if(wanted(byGroup[name][i]))await runFile(byGroup[name][i],g);
+  }
+  var base=await getText('selftest/'+cases.base),other=await getText('selftest/'+cases.other);
+
+  g=group('The largest sprites');
+  var plain=await getText('selftest/'+cases.plain);
+  for(i=0;i<cases.large.length;i++)if(wanted(cases.large[i]))await runLarge(cases.large[i],g,plain);
+
+  g=group('Work left in browser storage by older builds');
+  for(i=0;i<cases.autosaves.length;i++)if(wanted(cases.autosaves[i]))await runAutosave(cases.autosaves[i],g);
+  var written={id:'autosave-written',title:'An autosave is written without being asked for',
+    source:'A moment after a change, when the tab goes to the background, and when the page is left.'};
+  if(wanted(written))await runTriggers(written,g,base);
+
+  g=group('Files that must be refused');
+  for(i=0;i<cases.refusals.length;i++)if(wanted(cases.refusals[i]))await runRefusal(cases.refusals[i],g,base);
+
+  g=group('Undo');
+  var undo={id:'undo-open',title:'Opening a file is one step back and one step forward',
+    source:'A sprite is open, another file is opened over it, then Undo and Redo.'};
+  if(wanted(undo))await runUndo(undo,g,base,other);
+}
+
+async function run(){
+  var t0=performance.now(),stopped=null;
+  $('t-'+targetName).classList.add('on');
+  $('again').onclick=function(){location.reload();};
+  $('editorname').textContent='Editor under test: '+target.file.replace('../','')+'.';
+  var before=readBrowserStorage();
+  /* the page wears the theme the person chose in this editor; read, never written */
+  if(before&&before[target.prefix+'theme']==='dark')root.setAttribute('data-theme','dark');
+
+  try{await runCases();}catch(e){stopped=e;}
+
+  /* Last, and whatever happened above: did any of it reach the browser's own storage. */
+  var after=readBrowserStorage(),keys=before?Object.keys(before):[];
+  var guard={id:'storage',title:'Browser storage is exactly as it was before the run',checks:[],
+    source:before===null?'This browser gives the page no storage, so there is nothing to compare.':
+      keys.length?'Read before and after: '+keys.join(', ')+'.':
+      'No blockmode: keys exist on this address, before or after.'};
+  groups.push({title:'Your saved work',items:[guard]});
+  await check(guard,'untouched','untouched',async function(){return diff(before,after);});
+  result.storage={untouched:diff(before,after).length===0,keys:keys,before:before,after:after};
+  $('storagenote').textContent='The editor in this test never reaches browser storage: it is given a stand-in that lives in this page and is gone when the page closes.';
+
+  result.ms=Math.round(performance.now()-t0);
+  if(stopped)throw stopped;
+  result.state='done';
+  root.dataset.selftest=result.failed?'fail':'pass';
+  render();
+}
+
+root.dataset.selftest='running';
+run().catch(function(e){
+  result.state=e&&e.refused?'refused':'error';
+  result.error=String((e&&e.message)||e);
+  root.dataset.selftest=result.state;
+  render();
+});
+})();
+</script>
+</body>
+</html>

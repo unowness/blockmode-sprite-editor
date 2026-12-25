@@ -1,0 +1,117 @@
+{
+  "version": 4,
+  "id": "walker",
+  "width": 9,
+  "height": 4,
+  "palette": [
+    {
+      "key": "b",
+      "name": "Main",
+      "color": "#3a7bd5"
+    },
+    {
+      "key": "a",
+      "name": "Accent",
+      "color": "#ffd166"
+    },
+    {
+      "key": "d",
+      "name": "Detail",
+      "color": "#8BBF05"
+    },
+    {
+      "key": "e",
+      "name": "Extra",
+      "color": "#141414"
+    }
+  ],
+  "body_color": "#3a7bd5",
+  "accent_color": "#ffd166",
+  "decoration_color": "#8BBF05",
+  "extra_color": "#141414",
+  "background_color": "#101820",
+  "fps": 12,
+  "active": 2,
+  "custom_glyphs": [],
+  "custom_pinned": [],
+  "frames": [
+    {
+      "glyphs": [
+        "  ▗▄▄▄▖  ",
+        " ▐█o█o█▌ ",
+        "  ▀█▄█▀  ",
+        "  ▟▘ ▝▙  "
+      ],
+      "colors": [
+        "  bbbbb  ",
+        " bbababb ",
+        "  bbbbb  ",
+        "  aa aa  "
+      ],
+      "accent_mask": [
+        "         ",
+        "   X X   ",
+        "         ",
+        "  XX XX  "
+      ]
+    },
+    {
+      "glyphs": [
+        "         ",
+        "         ",
+        "         ",
+        "         "
+      ],
+      "colors": [
+        "         ",
+        "         ",
+        "         ",
+        "         "
+      ],
+      "accent_mask": [
+        "         ",
+        "         ",
+        "         ",
+        "         "
+      ]
+    },
+    {
+      "glyphs": [
+        "  ▗▄▄▄▖  ",
+        " ▐█-█-█▌ ",
+        "  ▀█▄█▀  ",
+        "   ▟▘▝▙  "
+      ],
+      "colors": [
+        "  bbbbb  ",
+        " bbababb ",
+        "  bbbbb  ",
+        "   aaaa  "
+      ],
+      "accent_mask": [
+        "         ",
+        "   X X   ",
+        "         ",
+        "   XXXX  "
+      ]
+    }
+  ],
+  "glyphs": [
+    "  ▗▄▄▄▖  ",
+    " ▐█-█-█▌ ",
+    "  ▀█▄█▀  ",
+    "   ▟▘▝▙  "
+  ],
+  "colors": [
+    "  bbbbb  ",
+    " bbababb ",
+    "  bbbbb  ",
+    "   aaaa  "
+  ],
+  "accent_mask": [
+    "         ",
+    "   X X   ",
+    "         ",
+    "   XXXX  "
+  ]
+}

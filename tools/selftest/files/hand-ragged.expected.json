@@ -1,0 +1,112 @@
+{
+  "version": 4,
+  "id": "ragged",
+  "width": 6,
+  "height": 4,
+  "palette": [
+    {
+      "key": "b",
+      "name": "Main",
+      "color": "#0057F0"
+    },
+    {
+      "key": "a",
+      "name": "Accent",
+      "color": "#F05940"
+    }
+  ],
+  "body_color": "#0057F0",
+  "accent_color": "#F05940",
+  "decoration_color": "#0057F0",
+  "extra_color": "#0057F0",
+  "background_color": null,
+  "fps": 8,
+  "active": 1,
+  "custom_glyphs": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T"
+  ],
+  "custom_pinned": [
+    0,
+    2,
+    19
+  ],
+  "frames": [
+    {
+      "glyphs": [
+        "██    ",
+        "██████",
+        "█ █   ",
+        "      "
+      ],
+      "colors": [
+        "ab    ",
+        "ababab",
+        "b b   ",
+        "      "
+      ],
+      "accent_mask": [
+        "X     ",
+        "X X X ",
+        "      ",
+        "      "
+      ]
+    },
+    {
+      "glyphs": [
+        "▀▀▀▀▀▀",
+        "      ",
+        "▄▄▄▄▄▄",
+        "██████"
+      ],
+      "colors": [
+        "ababab",
+        "      ",
+        "bababa",
+        "bbbbbb"
+      ],
+      "accent_mask": [
+        "X X X ",
+        "      ",
+        " X X X",
+        "      "
+      ]
+    }
+  ],
+  "glyphs": [
+    "▀▀▀▀▀▀",
+    "      ",
+    "▄▄▄▄▄▄",
+    "██████"
+  ],
+  "colors": [
+    "ababab",
+    "      ",
+    "bababa",
+    "bbbbbb"
+  ],
+  "accent_mask": [
+    "X X X ",
+    "      ",
+    " X X X",
+    "      "
+  ]
+}
