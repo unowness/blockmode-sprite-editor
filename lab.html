@@ -1157,6 +1157,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
       <button class="btn"    data-type="png" aria-pressed="false">PNG</button>
       <button class="btn"    data-type="mp4" aria-pressed="false">MP4</button>
       <button class="btn"    data-type="txt" aria-pressed="false">TXT</button>
+      <button class="btn"    data-type="sheet" aria-pressed="false" title="Every frame in one PNG grid, with a JSON that says how to slice and play it">Sheet</button>
     </div>
     <div class="tool">
       <span class="tool-label">Scale</span>
@@ -2533,6 +2534,155 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
   function exportPNG(){var c=renderSprite(curGrid(),false,IMG_PX*ui.scale);
     c.toBlob(function(b){downloadBlob(b,spriteName()+'@'+ui.scale+'x.png');},'image/png');}
 
+  /* ---------------- Sprite sheet: every frame in one PNG grid, and the JSON that slices it ----------------
+     Each frame is drawn by renderSprite, the call PNG uses, and copied into its slot whole - the
+     sheet has no way of its own to draw a cell, so whatever renderSprite learns later (a second
+     ink per cell) every raster export learns with it.
+     Frames run in reading order, left to right and then down, with no padding, no spacing and no
+     trimming: that is the one layout Unity's grid slicer, Godot's hframes / vframes and Phaser's
+     load.spritesheet all read without being told anything but the frame size or the counts.
+     The slots left over in the last row stay transparent even when the sprite has a background.
+     A slot painted with the background could not be told from a real blank frame; an empty one is
+     plainly not a frame, and Unity's grid slicer drops it unless Keep Empty Rects is on. */
+
+  /* What a canvas can hold. Past these a browser does not throw - it hands back a canvas that
+     takes every call and stays blank, and the file would be an empty picture. Measured in Chrome
+     159: 16384 x 16384 and 65535 x 4096 came out whole, 16385 x 16384 and 65536 x 1024 came out
+     blank. The area is that wall, and desktop Safari's too; the side is the lowest figure
+     published for a desktop browser (32767, Firefox). A browser with a lower wall than these
+     (a phone) is caught by canvasAlive below. */
+  var SHEET_MAX_AREA=16384*16384,SHEET_MAX_SIDE=32767;
+  function sheetFits(W,H){return W<=SHEET_MAX_SIDE&&H<=SHEET_MAX_SIDE&&W*H<=SHEET_MAX_AREA;}
+  /* Columns are not a setting; they follow from the frames. Of the grids that fit, the one whose
+     longer side is shortest: an engine caps a texture by its side (Unity imports at 2048 until
+     told otherwise), and a strip of sixty frames is the worst shape there is for that. Then the
+     fewest empty slots, then the wider grid. The sides are compared at 1x, so a sprite keeps its
+     columns from one scale to the next - an import set up for the 4x sheet still slices the 16x
+     one - unless that grid does not fit at this scale and another does. */
+  function sheetPlan(d,n,scale){
+    var M1=imgMetrics(IMG_PX),M=imgMetrics(IMG_PX*scale),fw=d.w*M.cw,fh=d.h*M.ch,best=null;
+    for(var c=1;c<=n;c++){
+      var r=Math.ceil(n/c),p={cols:c,rows:r,fw:fw,fh:fh,W:c*fw,H:r*fh,px:IMG_PX*scale,
+        side:Math.max(c*d.w*M1.cw,r*d.h*M1.ch),empty:c*r-n};
+      p.fits=sheetFits(p.W,p.H);
+      if(!best||(p.fits&&!best.fits)||(p.fits===best.fits&&(p.side<best.side||(p.side===best.side&&p.empty<=best.empty))))best=p;
+    }
+    return best;
+  }
+  /* A refusal has to say what would work, with the number: the scale that fits, or, when not
+     even 1x does, how many frames of this canvas one sheet can hold. */
+  function sheetTooBig(d,p){
+    var n=d.frames.length,i,q,k;
+    var scales=[].map.call(document.querySelectorAll('[data-s]'),function(b){return +b.dataset.s;}).sort(function(a,b){return b-a;});
+    for(i=0;i<scales.length;i++){
+      if(scales[i]>=ui.scale)continue;
+      q=sheetPlan(d,n,scales[i]);
+      if(q.fits)return 'This sheet would be '+p.W+' × '+p.H+' px — too large for a browser to build. Export it at '+scales[i]+'×'+(scales[i]>1?' or lower.':'.');
+    }
+    q=sheetPlan(d,n,1);
+    for(k=n-1;k>0&&!sheetPlan(d,k,1).fits;k--){}
+    return 'Even at 1× this sheet would be '+q.W+' × '+q.H+' px — too large for a browser to build. At most '+k+' frames of a '+d.w+' × '+d.h+' canvas fit in one sheet.';
+  }
+  /* The same wall, asked of the browser itself: put one pixel in the far corner and read it
+     back. A canvas past the limit swallows the pixel. Read through a 1 x 1 canvas, so nothing
+     ever asks for the whole surface. */
+  function canvasAlive(c,ctx){
+    if(!ctx)return false;
+    var x=c.width-1,y=c.height-1,t=document.createElement('canvas');t.width=t.height=1;
+    var tc=t.getContext('2d');
+    ctx.fillStyle='#000';ctx.fillRect(x,y,1,1);
+    tc.drawImage(c,x,y,1,1,0,0,1,1);
+    var ok=tc.getImageData(0,0,1,1).data[3]===255;
+    ctx.clearRect(x,y,1,1);
+    return ok;
+  }
+  /* A sprite id is typed by hand and can hold anything. A browser cleans the name of a download
+     itself; a name INSIDE an archive is taken as written, and a "/" there is a folder. */
+  function fileSafe(s){
+    s=String(s).replace(/[\/\\:*?"<>|\u0000-\u001f\u007f]/g,'_').replace(/^[\s.]+|[\s.]+$/g,'');
+    return s||'sprite';
+  }
+  function utf8(s){return new TextEncoder().encode(s);}
+  var crcTable=null;
+  function crc32(u8){
+    var t=crcTable,c,n,k;
+    if(!t){t=crcTable=[];for(n=0;n<256;n++){c=n;for(k=0;k<8;k++)c=c&1?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0;}}
+    c=0xFFFFFFFF;
+    for(n=0;n<u8.length;n++)c=t[(c^u8[n])&0xFF]^(c>>>8);
+    return (c^0xFFFFFFFF)>>>0;
+  }
+  /* The smallest ZIP there is: files stored as they are (a PNG is already packed, the JSON is a
+     few lines), names in UTF-8. files = [{name,data:Uint8Array}]. */
+  function zipStore(files){
+    var parts=[],central=[],offset=0,cdSize=0,now=new Date();
+    var time=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+    var date=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+    files.forEach(function(f){
+      var name=utf8(f.name),crc=crc32(f.data),size=f.data.length;
+      var lh=new DataView(new ArrayBuffer(30)),ch=new DataView(new ArrayBuffer(46));
+      lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);   /* bit 11: the name is UTF-8 */
+      lh.setUint16(10,time,true);lh.setUint16(12,date,true);lh.setUint32(14,crc,true);
+      lh.setUint32(18,size,true);lh.setUint32(22,size,true);lh.setUint16(26,name.length,true);
+      ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);
+      ch.setUint16(12,time,true);ch.setUint16(14,date,true);ch.setUint32(16,crc,true);
+      ch.setUint32(20,size,true);ch.setUint32(24,size,true);ch.setUint16(28,name.length,true);ch.setUint32(42,offset,true);
+      parts.push(lh.buffer,name,f.data);central.push(ch.buffer,name);
+      offset+=30+name.length+size;cdSize+=46+name.length;
+    });
+    var end=new DataView(new ArrayBuffer(22));
+    end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);
+    end.setUint32(12,cdSize,true);end.setUint32(16,offset,true);
+    return new Blob(parts.concat(central,[end.buffer]),{type:'application/zip'});
+  }
+  /* One click, one file. The picture and its JSON travel as a ZIP because a browser lets a click
+     start ONE download: Chrome (159, a fresh profile) saved the PNG, held the JSON behind a
+     "download multiple files" question, and until that was answered held every later export too,
+     the plain PNG included. Inside the archive both names are exactly as written, so the JSON
+     names its picture truthfully even when the browser renames the download to "... (1).zip". */
+  function exportSheet(){
+    var d=D(),n=d.frames.length,scale=ui.scale,p=sheetPlan(d,n,scale);
+    if(!p.fits){alert(sheetTooBig(d,p));return;}
+    var stem=fileSafe(spriteName())+'-sheet@'+scale+'x';
+    function refuse(){expStatus('');alert('This browser could not build a '+p.W+' × '+p.H+' px sheet. Export it at a lower Scale, or with fewer frames.');}
+    expStatus('Building sheet…');
+    /* One tick first, so the label is on the screen before the loop below holds the page. */
+    setTimeout(function(){
+      if(D()!==d){expStatus('');return;}   /* the tab changed under us: renderSprite draws the open one */
+      var c=document.createElement('canvas'),ctx;
+      try{
+        /* The sheet is kept off the GPU on purpose, and willReadFrequently is the switch the
+           platform gives for that. A GPU canvas composites each frame through a shader, and a
+           few faint edge pixels land one step off - measured at 8x: 2 to 8 pixels of a frame's
+           1.8 million, and not the same ones from one export to the next. A CPU canvas takes the
+           frame's pixels as they are, so a slot holds exactly what renderSprite drew for it: the
+           PNG of that frame to the last pixel at 1x, 4x and 16x. At 8x Chrome's text raster is
+           itself not steady: one frame drawn twice can differ by a few such pixels, and the PNG
+           export differs from itself that way as much as a slot differs from it. */
+        c.width=p.W;c.height=p.H;ctx=c.getContext('2d',{willReadFrequently:true});
+        if(!canvasAlive(c,ctx)){refuse();return;}
+        ctx.imageSmoothingEnabled=false;
+        for(var i=0;i<n;i++){
+          var f=renderSprite(d.frames[i],false,p.px);
+          ctx.drawImage(f,(i%p.cols)*p.fw,Math.floor(i/p.cols)*p.fh);
+          f.width=f.height=0;   /* hand the frame's memory back now, not when the collector gets to it */
+        }
+      }catch(e){refuse();return;}
+      c.toBlob(function(b){
+        if(!b){refuse();return;}   /* too large to encode: null, not an exception */
+        var fr=new FileReader();
+        fr.onerror=refuse;
+        fr.onload=function(){
+          /* What an engine needs to slice the grid and play it, and nothing it would have to guess at. */
+          var meta=JSON.stringify({image:stem+'.png',frame_width:p.fw,frame_height:p.fh,columns:p.cols,rows:p.rows,
+            frame_count:n,fps:d.fps,scale:scale},null,2);
+          downloadBlob(zipStore([{name:stem+'.png',data:new Uint8Array(fr.result)},{name:stem+'.json',data:utf8(meta)}]),stem+'.zip');
+          expStatus('');
+        };
+        fr.readAsArrayBuffer(b);
+      },'image/png');
+    },30);
+  }
+
   function xmlEsc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
   function exportSVG(){
     var d=D(),g=curGrid(),M=imgMetrics(IMG_PX),W=d.w*M.cw,H=d.h*M.ch,s=ui.scale;
@@ -2680,6 +2830,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     else if(ui.exportType==='txt')exportTXT();
     else if(ui.exportType==='svg')exportSVG();
     else if(ui.exportType==='png')exportPNG();
+    else if(ui.exportType==='sheet')exportSheet();
     else if(ui.exportType==='mp4')exportMp4();
   }
   /* The types the scale does not reach: JSON and TXT carry no picture at all.
@@ -2690,7 +2841,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     ui.exportType=t;
     [].forEach.call(document.querySelectorAll('[data-type]'),function(b){setOn(b,b.dataset.type===t);});
     /* Names the type it will actually produce, which is the one thing its label cannot say. */
-    var ex=$('export');if(ex)ex.title='Export as '+t.toUpperCase();
+    var ex=$('export');if(ex)ex.title=t==='sheet'?'Export every frame as a sprite sheet: a PNG grid and its JSON, in one ZIP':'Export as '+t.toUpperCase();
     refreshScale();
   }
   /* Offering a choice that changes nothing is worse than offering none, so on a scale-free type
