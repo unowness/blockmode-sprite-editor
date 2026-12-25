@@ -2895,9 +2895,10 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
      after the click. So a scale too large for this canvas (PNG) or these frames (sheet) goes
      disabled too, with the size it would have had in its title, and the button that reads as
      chosen is the one the export will run at - the scale asked for, or the nearest below it. */
-  var scaleSig='';
+  var scaleSig='',scaleT=0,SCALE_SETTLE=400;
   function scaleKey(){var d=D();return ui.exportType+'|'+d.w+'x'+d.h+'|'+d.frames.length;}
   function refreshScale(){
+    clearTimeout(scaleT);
     var t=ui.exportType,off=!!SCALE_FREE[t],bs=[].slice.call(document.querySelectorAll('[data-s]')),plan={},use=0;
     if(!off){
       /* largest first: a canvas that holds answers for every smaller one, so the browser is asked once */
@@ -2915,8 +2916,22 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     scaleSig=scaleKey();
   }
   /* What can be built follows the canvas and, for a sheet, the frames. Asked whenever the
-     document settles (updateOut), answered again only when one of those has changed. */
-  function syncScale(){if(scaleKey()!==scaleSig)refreshScale();}
+     document settles (updateOut), answered again only when one of those has changed.
+     A sheet answers from arithmetic, at once. A PNG answers by making a canvas, and for a large
+     sprite that is a fifth of a second and more: stepping the size field with the arrow keys
+     paid it at every press. So under PNG the answer waits until the size has stood still for a
+     moment, and never lands under a stroke. Nothing goes wrong in the gap: Export and the Scale
+     buttons ask again at the click. */
+  function scaleSettled(){
+    if(ui.drawing||ui.selMoving||ui.sideDrag){scaleT=setTimeout(scaleSettled,SCALE_SETTLE);return;}
+    refreshScale();
+  }
+  function syncScale(){
+    if(scaleKey()===scaleSig)return;
+    clearTimeout(scaleT);
+    if(ui.exportType==='png')scaleT=setTimeout(scaleSettled,SCALE_SETTLE);
+    else refreshScale();
+  }
 
   /* ============================================================
      13b. Custom scrollbars (Figma Scroll-bar): fixed-length rail + grey thumb,
