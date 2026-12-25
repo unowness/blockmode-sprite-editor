@@ -2477,29 +2477,43 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
       glyphs:top.glyphs,colors:top.colors,accent_mask:top.accent_mask   /* legacy single-frame consumers */
     },null,2);
   }
+  /* A file is opened whole or not at all. It used to be written into the open sprite field by
+     field, so a file refused half way - no drawing in it, a size past the limit, a frame with no
+     rows - had already replaced the ID, the paints, the background and the pins, sometimes the
+     size without the frames, and left a step in Undo, while the screen went on showing the old
+     sprite. Now everything that can be refused is read first, into locals. If what follows still
+     throws (an ID that is not text stops the redraw), the sprite is put back as it was. Undo gets
+     its step only once the file is in, so a refusal leaves Undo and Redo alone as well. */
   function loadJSON(t){
-    var o=JSON.parse(t),d=D();pushUndo();
-    d.id=o.id||'';d.name=o.id||o.name||d.name;
-    d.palette=Array.isArray(o.palette)
+    var o=JSON.parse(t),d=D(),w,h,frames;
+    var palette=Array.isArray(o.palette)
       ? normalizePalette(o.palette.map(function(pt){return pt&&{k:pt.key||pt.k,name:pt.name,color:pt.color};}))
       : paletteFromLegacy({body:o.body_color,accent:o.accent_color,decoration:o.decoration_color,extra:o.extra_color});
-    var keys=paletteKeys(d);
-    d.bgOn=!!o.background_color;d.bgColor=o.background_color||d.bgColor;
-    d.custom=Array.isArray(o.custom_glyphs)?o.custom_glyphs.slice(0,20):(d.custom||[]);
-    if(Array.isArray(o.custom_pinned)){d.lock=[];o.custom_pinned.forEach(function(i){if(i>=0&&i<20)d.lock[i]=true;});}
-    else{d.lock=null;normalizeLock(d);}   /* a file from before this existed: all of it is by hand */
-    if(o.fps)d.fps=o.fps;
+    var keys=paletteKeys({palette:palette});
     if(o.frames&&o.frames.length){
-      var f0=o.frames[0]||{},w=o.width||((f0.glyphs&&f0.glyphs[0])||'').length,h=o.height||(f0.glyphs?f0.glyphs.length:0);
+      var f0=o.frames[0]||{};
+      w=o.width||((f0.glyphs&&f0.glyphs[0])||'').length;h=o.height||(f0.glyphs?f0.glyphs.length:0);
       if(!(w>=1&&h>=1)||w>512||h>512)throw new Error('bad dimensions');
-      d.w=w;d.h=h;d.frames=o.frames.map(function(f){return stringsToGrid(f.glyphs,f.colors,f.accent_mask,w,h,keys);});
+      frames=o.frames.map(function(f){return stringsToGrid(f.glyphs,f.colors,f.accent_mask,w,h,keys);});
     }else if(o.glyphs&&o.glyphs.length){
-      var w2=o.width||o.glyphs[0].length,h2=o.height||o.glyphs.length;
-      if(!(w2>=1&&h2>=1)||w2>512||h2>512)throw new Error('bad dimensions');
-      d.w=w2;d.h=h2;d.frames=[stringsToGrid(o.glyphs,o.colors,o.accent_mask,w2,h2,keys)];
+      w=o.width||o.glyphs[0].length;h=o.height||o.glyphs.length;
+      if(!(w>=1&&h>=1)||w>512||h>512)throw new Error('bad dimensions');
+      frames=[stringsToGrid(o.glyphs,o.colors,o.accent_mask,w,h,keys)];
     }else throw new Error('no glyphs');
-    d.active=Math.min(o.active||0,d.frames.length-1);
-    clearSelection();syncInputs();build();renderFrames();renderTabs();
+    var before=snap();
+    try{
+      d.id=o.id||'';d.name=o.id||o.name||d.name;
+      d.palette=palette;
+      d.bgOn=!!o.background_color;d.bgColor=o.background_color||d.bgColor;
+      d.custom=Array.isArray(o.custom_glyphs)?o.custom_glyphs.slice(0,20):(d.custom||[]);
+      if(Array.isArray(o.custom_pinned)){d.lock=[];o.custom_pinned.forEach(function(i){if(i>=0&&i<20)d.lock[i]=true;});}
+      else{d.lock=null;normalizeLock(d);}   /* a file from before this existed: all of it is by hand */
+      if(o.fps)d.fps=o.fps;
+      d.w=w;d.h=h;d.frames=frames;
+      d.active=Math.min(o.active||0,d.frames.length-1);
+      clearSelection();syncInputs();build();renderFrames();renderTabs();
+    }catch(e){applySnap(before);throw e;}
+    d._undo.push(before);if(d._undo.length>HISTORY_LIMIT)d._undo.shift();d._redo.length=0;updateHist();   /* pushUndo(), with the snapshot taken before the file went in */
   }
 
   /* the anchor MUST be in the document: Safari ignores .click() on a detached element, which

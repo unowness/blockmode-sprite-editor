@@ -4,7 +4,7 @@
     "files: a sprite file and, beside it, the version 4 document the editor has to make of it. 'expected': 'same' means the file is its own expectation (it was written by today's editor).",
     "autosaves: a value as a build left it under the autosave key, and the tabs the editor has to restore from it.",
     "large: sprites too big to keep as files; the page draws them from width, height and frames, on the fields of 'plain'.",
-    "refusals: text the editor must refuse, leaving the open sprite as it was.",
+    "refusals: text the editor must refuse, leaving the open sprite as it was and no step in Undo.",
     "known: a defect that is reported and not fixed. The check still runs and still fails; the page says so in words instead of turning red. 'target' limits it to lab or index. When the defect is fixed the page says 'fixed': delete the entry.",
     "To add a file: put it in files/, write its expected result beside it (read it, do not copy it from the editor blindly), add an entry here with a one-line 'source' saying where the file came from."
   ],
@@ -147,7 +147,8 @@
       "source": "The box holds: {}",
       "text": "{}",
       "known": [
-        {"check": "untouched", "why": "loadJSON writes the ID, the palette, the background and the pin flags into the open sprite before it finds out the file has no usable drawing. The alert appears and the screen still shows the old ID and paints, yet the sprite underneath has lost its ID, its added paints and its background, and the next Save File or autosave writes it that way. One Undo brings everything back (checked by hand)."}
+        {"check": "untouched", "target": "index", "why": "index.html still writes a refused file into the open sprite field by field: the ID, the paints, the background and the pins are replaced before the drawing is checked (with this file the sprite is left with ID \"sprite\" and the four default paints). Fixed in lab.html, where loadJSON reads the whole file first; production gets it with the next promotion."},
+        {"check": "undo", "target": "index", "why": "Same defect in index.html: the refused file leaves a step in Undo. Fixed in lab.html."}
       ]
     },
     {
@@ -156,7 +157,28 @@
       "source": "The box holds a 513 by 1 sprite; the loader's limit is 512.",
       "text": "{\"id\":\"wide\",\"width\":513,\"height\":1,\"glyphs\":[\"█\"]}",
       "known": [
-        {"check": "untouched", "why": "Same defect as the case above: the refused file's ID and colours are already in the open sprite when the size check stops the load."}
+        {"check": "untouched", "target": "index", "why": "index.html still writes a refused file into the open sprite field by field: the ID, the paints, the background and the pins are replaced before the drawing is checked (with this file the sprite is left with ID \"wide\" and the four default paints). Fixed in lab.html, where loadJSON reads the whole file first; production gets it with the next promotion."},
+        {"check": "undo", "target": "index", "why": "Same defect in index.html: the refused file leaves a step in Undo. Fixed in lab.html."}
+      ]
+    },
+    {
+      "id": "refuse-frame-without-rows",
+      "title": "A larger canvas whose second frame has no rows",
+      "source": "The box holds a 20 by 20 sprite of two frames; the second frame is an empty object. The size must not be taken without the frames.",
+      "text": "{\"id\":\"broken\",\"width\":20,\"height\":20,\"frames\":[{\"glyphs\":[\"█\"]},{}]}",
+      "known": [
+        {"check": "untouched", "target": "index", "why": "index.html still writes a refused file into the open sprite field by field: the ID, the paints, the background and the pins are replaced before the drawing is checked (with this file the canvas becomes 20 by 20 over the old frames, and Save File stops working until Undo). Fixed in lab.html, where loadJSON reads the whole file first; production gets it with the next promotion."},
+        {"check": "undo", "target": "index", "why": "Same defect in index.html: the refused file leaves a step in Undo. Fixed in lab.html."}
+      ]
+    },
+    {
+      "id": "refuse-id-not-text",
+      "title": "A drawing that reads well, with an ID that is not text",
+      "source": "The box holds a one-cell sprite whose ID is the number 5. The file is refused only when the editor tries to show it; the sprite has to be put back.",
+      "text": "{\"id\":5,\"glyphs\":[\"█\"]}",
+      "known": [
+        {"check": "untouched", "target": "index", "why": "index.html still writes a refused file into the open sprite field by field: the ID, the paints, the background and the pins are replaced before the drawing is checked (with this file the whole sprite is replaced and the redraw stops half way). Fixed in lab.html, where loadJSON reads the whole file first; production gets it with the next promotion."},
+        {"check": "undo", "target": "index", "why": "Same defect in index.html: the refused file leaves a step in Undo. Fixed in lab.html."}
       ]
     }
   ]

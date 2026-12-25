@@ -549,6 +549,7 @@ function runAutosave(item,group){return guarded(item,group,async function(editor
 /* ---- a file the editor must refuse, and what is open must stay as it was ---- */
 function runRefusal(item,group,baseText){return guarded(item,group,async function(editor){
   var ed=await editor(makeStorage());
+  var fresh=await saveFile(ed);   /* the sprite a new editor starts with */
   pasteFile(ed,baseText);
   var before=await saveFile(ed);
   await check(item,'refused','refused',async function(){
@@ -557,6 +558,12 @@ function runRefusal(item,group,baseText){return guarded(item,group,async functio
   });
   await check(item,'untouched','open sprite untouched',async function(){
     return diff(before.data,(await saveFile(ed)).data);
+  });
+  /* A refusal is not a step: one Undo from here has to take back the opening of the base file,
+     which leaves the sprite the editor started with. */
+  await check(item,'undo','no step left in undo',async function(){
+    need(ed,'undo').click();
+    return diff(fresh.data,(await saveFile(ed)).data);
   });
 });}
 
