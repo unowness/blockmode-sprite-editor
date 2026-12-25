@@ -131,11 +131,11 @@ var query=new URLSearchParams(location.search);
 var targetName=TARGETS[query.get('target')]?query.get('target'):'lab';
 var target=TARGETS[targetName];
 var editorUrl=new URL(target.file,location.href).href;
-var KEY=target.prefix+'v1';              /* where this editor keeps its autosave */
+var KEY=target.prefix+'v1',GEN=1;        /* where this editor keeps its autosave, and the number in that key: asked of the editor itself, in findKey() */
 var only=query.get('case');              /* ?case=<id> runs one case */
 
 var root=document.documentElement;
-var result=window.__selftest={state:'running',target:targetName,editor:editorUrl,key:KEY,
+var result=window.__selftest={state:'running',target:targetName,editor:editorUrl,key:KEY,gen:GEN,
   total:0,passed:0,failed:0,known:0,fixed:0,ms:0,cases:[],storage:null,stripped:[],error:null};
 
 function $(id){return document.getElementById(id);}
@@ -172,7 +172,8 @@ function readBrowserStorage(){
    together (measured in Chrome 159; other browsers were not measured), and a write past that
    is refused with the same error. */
 var QUOTA=5242880;
-function makeStorage(seed){
+function makeStorage(seed,room){
+  room=room||QUOTA;   /* a case may ask for a smaller one, to meet the limit with a small sprite */
   var map=new Map(),log=[];
   var s={
     __blockmodeSelftest:true,
@@ -181,13 +182,13 @@ function makeStorage(seed){
       k=String(k);v=String(v);
       var total=k.length+v.length;
       map.forEach(function(val,key){if(key!==k)total+=key.length+val.length;});
-      if(total>QUOTA){
+      if(total>room){
         log.push({key:k,at:performance.now(),size:v.length,refused:true});
         throw new DOMException('The quota has been exceeded.','QuotaExceededError');
       }
       map.set(k,v);log.push({key:k,at:performance.now(),size:v.length});
     },
-    removeItem:function(k){map.delete(String(k));},
+    removeItem:function(k){k=String(k);if(map.has(k))log.push({key:k,at:performance.now(),removed:true});map.delete(k);},
     clear:function(){map.clear();},
     key:function(i){return Array.from(map.keys())[i]||null;},
     log:log
@@ -285,6 +286,20 @@ async function closeEditor(ed){
   var gone=new Promise(function(r){ed.frame.addEventListener('load',r,{once:true});});
   try{ed.w.location.replace('about:blank');await Promise.race([gone,sleep(1500)]);}catch(e){}
   ed.frame.remove();
+}
+
+/* Where the editor under test keeps its autosave is asked of the editor, not written down here:
+   it is started on empty storage and left, and the key it wrote is the answer. The lab moved to
+   <prefix>v2 with Compact save while production is still on <prefix>v1, and the day production
+   is promoted this page follows without being edited. GEN is the number in the key; a case that
+   carries "from": 2 is for editors that have reached it and is left out for one that has not. */
+async function findKey(){
+  var store=makeStorage(),ed=await openEditor(store);
+  await closeEditor(ed);
+  var name=new RegExp('^'+target.prefix.replace(/[^\w]/g,'\\$&')+'v(\\d+)$');
+  var hit=store.log.filter(function(e){return !e.refused&&!e.removed&&name.test(e.key);}).pop();
+  if(hit){KEY=hit.key;GEN=+name.exec(hit.key)[1];}
+  result.key=KEY;result.gen=GEN;
 }
 
 /* ---- what the self-test needs from the editor: these ids, nothing else ---- */
@@ -489,7 +504,7 @@ function runFile(item,group){return guarded(item,group,async function(editor){
 /* why the key is empty after the page was left */
 function leftNothing(store){
   var no=store.log.filter(function(e){return e.key===KEY&&e.refused;}).pop();
-  return no?'the autosave was refused: it is '+no.size.toLocaleString('en-US')+' characters and a page may keep '+QUOTA.toLocaleString('en-US')+'. The editor says nothing; a reload brings back the last state that fitted'
+  return no?'the autosave was refused: it is '+no.size.toLocaleString('en-US')+' characters and a page may keep '+QUOTA.toLocaleString('en-US')+(GEN<2?'. The editor says nothing; a reload brings back the last state that fitted':'')
     :'nothing was written under '+KEY+' when the page was left';
 }
 
@@ -512,28 +527,79 @@ function largeSprite(plain,item){
   doc.glyphs=frames[0].glyphs;doc.colors=frames[0].colors;doc.accent_mask=frames[0].accent_mask;
   return doc;
 }
+/* One tab, or several ("tabs": a frame count for each). "over": after the reload the last tab is
+   given that many more frames, and by then the autosave has to be refused, said, and the stored
+   value left as it was. */
 function runLarge(item,group,plain){return guarded(item,group,async function(editor){
-  var expected=largeSprite(plain,item),store=makeStorage(),ed=await editor(store),saved=null;
+  var counts=item.tabs||[item.frames];
+  var expected=counts.map(function(n,i){
+    return largeSprite(plain,{id:counts.length>1?item.id+'-'+(i+1):item.id,width:item.width,height:item.height,frames:n});
+  });
+  var store=makeStorage(),ed=await editor(store),saved=null,back=false;
   await check(item,'open','opens',async function(){
-    var dialogs=pasteFile(ed,JSON.stringify(expected));
-    if(dialogs.length)throw new Error('the editor refused the file ('+said(dialogs)+')');
-    saved=await saveFile(ed);
-    return diff(expected,saved.data);
+    /* every tab is made first, while the sprite a new tab is copied from is still the small empty one */
+    for(var i=1;i<expected.length;i++)need(ed,'addtab').click();
+    for(i=0;i<expected.length;i++){
+      tabButtons(ed)[i].click();
+      var dialogs=pasteFile(ed,JSON.stringify(expected[i]));
+      if(dialogs.length)throw new Error('the editor refused the file ('+said(dialogs)+')');
+    }
+    saved=await readTabs(ed);
+    return diff(expected,saved.tabs);
   });
   await check(item,'autosave','autosave',async function(){
     if(!saved)throw new Error('not run: the file did not open');
     await closeEditor(ed);
-    if(store.getItem(KEY)===null)throw new Error(leftNothing(store));
-    return diff(saved.data,(await saveFile(await editor(store))).data);
+    var last=store.log.filter(function(e){return e.key===KEY;}).pop();
+    if(store.getItem(KEY)===null||(last&&last.refused))throw new Error(leftNothing(store));
+    ed=await editor(store);
+    var diffs=diff(saved,await readTabs(ed));
+    back=!diffs.length;
+    return diffs;
+  });
+  if(item.over)await check(item,'over','past the limit',async function(){
+    if(!back)throw new Error('not run: the tabs did not come back');
+    var tabs=tabButtons(ed),note=need(ed,'savewarn'),before=store.getItem(KEY);
+    tabs[tabs.length-1].click();
+    for(var i=0;i<item.over;i++)need(ed,'addframe').click();
+    ed.w.dispatchEvent(new ed.w.Event('pagehide'));
+    var last=store.log.filter(function(e){return e.key===KEY;}).pop();
+    if(!last||!last.refused)throw new Error('with '+item.over+' more frames the autosave is still stored: the limit has moved, find it again');
+    if(store.getItem(KEY)!==before)throw new Error('the refused write changed what was stored');
+    if(note.hidden)throw new Error('the write was refused and the editor said nothing (#savewarn is hidden)');
+    return [];
   });
 });}
 
-/* ---- stored work: a value as an older build left it in storage is found by today's editor ---- */
-function runAutosave(item,group){return guarded(item,group,async function(editor){
-  var raw=await getText('selftest/'+item.file);
-  var expected=JSON.parse(await getText('selftest/'+item.expected));
-  var seed={};seed[KEY]=raw;
-  var store=makeStorage(seed),ed=await editor(store),got=null;
+/* ---- stored work: a value as a build left it in storage is found by today's editor ---- */
+/* A version 4 document the way every build before Compact save kept it: one object for each cell. */
+function cellsValue(doc){
+  var first=doc.palette[0].key;
+  return JSON.stringify({v:1,active:0,docs:[{name:doc.id,id:doc.id,w:doc.width,h:doc.height,
+    palette:doc.palette.map(function(p){return {k:p.key,name:p.name,color:p.color};}),
+    bgOn:!!doc.background_color,bgColor:doc.background_color||'#000000',custom:doc.custom_glyphs,lock:[],
+    frames:doc.frames.map(function(f){return f.glyphs.map(function(row,y){
+      return Array.from(row).map(function(ch,x){return {g:ch,l:ch===' '?first:f.colors[y][x]};});
+    });}),
+    active:doc.active,fps:doc.fps}]});
+}
+/* "key": which key the value sits under (v1 unless said). "also": a second value under another
+   key, for the day both hold work. "rule": no file, the value is drawn here in the old shape
+   because it is megabytes long; "tight" says it is meant to leave no room for the new one.
+   "room": a smaller limit for the stand-in, to meet that corner with small files. */
+function runAutosave(item,group,plain){return guarded(item,group,async function(editor){
+  var raw,expected,seed={};
+  if(item.rule){
+    var doc=largeSprite(plain,{id:item.id,width:item.rule.width,height:item.rule.height,frames:item.rule.frames});
+    raw=cellsValue(doc);expected={active:0,tabs:[doc]};
+  }else{
+    raw=await getText('selftest/'+item.file);
+    expected=JSON.parse(await getText('selftest/'+item.expected));
+  }
+  seed[target.prefix+(item.key||'v1')]=raw;
+  if(item.also)seed[target.prefix+item.also.key]=await getText('selftest/'+item.also.file);
+  var olds=Object.keys(seed).filter(function(k){return k!==KEY;});   /* keys this editor no longer writes to */
+  var store=makeStorage(seed,item.room),ed=await editor(store),got=null,left=false;
   await check(item,'restore','restores',async function(){
     got=await readTabs(ed);
     return {diffs:diff(expected,got),actual:got};
@@ -541,8 +607,77 @@ function runAutosave(item,group){return guarded(item,group,async function(editor
   /* leaving rewrites it in today's shape; the next start has to read that too */
   await check(item,'reload','reload',async function(){
     if(!got)throw new Error('not run: nothing was restored');
-    await closeEditor(ed);
+    /* "edit": what is written on the way out is then newer than everything in storage */
+    if(item.edit){need(ed,'addframe').click();got=await readTabs(ed);}
+    await closeEditor(ed);left=true;
     return diff(got,await readTabs(await editor(store)));
+  });
+  /* The value was under a key the editor has moved away from. It may be removed, and has to be
+     (it takes room the new one needs), but only after the same work is written under the new key:
+     the log of the stand-in is walked in order, and a removal with nothing yet written is the
+     moment a crash would have lost everything. */
+  if(olds.length)await check(item,'moved','old key let go last',async function(){
+    if(!left)throw new Error('not run: the page was not left');
+    var written=false,refusedFirst=false,seen=false;
+    store.log.forEach(function(e){
+      if(e.key===KEY&&!e.removed){
+        if(!seen){seen=true;refusedFirst=!!e.refused;}
+        if(!e.refused)written=true;
+      }
+      if(olds.indexOf(e.key)>=0&&e.removed&&!written)throw new Error(e.key+' was removed before anything was written under '+KEY);
+    });
+    if(store.getItem(KEY)===null)throw new Error('nothing is stored under '+KEY+' after the page was left');
+    olds.forEach(function(k){if(store.getItem(k)!==null)throw new Error(k+' is still there after the work was written under '+KEY+': it takes room the new value needs');});
+    if(item.tight&&!refusedFirst)throw new Error('the first write under '+KEY+' was not refused: there was room for both values, so this case did not test what it says');
+    return [];
+  });
+});}
+
+/* ---- a refused autosave: said once, what was stored stays, and it stops being said ---- */
+/* The stand-in here holds very little, so the limit is met with a small sprite and the case is
+   about what the editor does at the limit, wherever the limit is. Each save is asked for the way
+   the browser asks: a pagehide event. */
+function runRefused(item,group,smallText,plain){return guarded(item,group,async function(editor){
+  var store=makeStorage(null,20000),ed=await editor(store),note=need(ed,'savewarn');
+  var big=JSON.stringify(largeSprite(plain,{id:'more-than-fits',width:64,height:64,frames:4}));
+  function save(){ed.w.dispatchEvent(new ed.w.Event('pagehide'));}
+  function lastWrite(){return store.log.filter(function(e){return e.key===KEY&&!e.removed;}).pop();}
+  pasteFile(ed,smallText);save();
+  var before=store.getItem(KEY),said0=ed.s.dialogs.length;
+  if(before===null)throw new Error('the small sprite was not stored, so there is nothing to keep');
+  if(!note.hidden)throw new Error('#savewarn is shown although the write went through');
+  await check(item,'kept','what was stored stays',async function(){
+    pasteFile(ed,big);save();
+    if(!lastWrite().refused)throw new Error('the write was not refused, so this case did not test what it says');
+    if(store.getItem(KEY)!==before)throw new Error('the refused write changed what was stored under '+KEY);
+    return [];
+  });
+  await check(item,'said','the editor says so',async function(){
+    if(note.hidden)throw new Error('a write was refused and #savewarn stayed hidden: the editor said nothing');
+    if(!/Save File/.test(note.textContent))throw new Error('the note does not name Save File: '+JSON.stringify(note.textContent.trim()));
+    if(ed.s.dialogs.length!==said0)throw new Error('it was said with a dialog ('+said(ed.s.dialogs.slice(said0))+'), which stops the person; a note was asked for');
+    return [];
+  });
+  /* asked while the note is still up: closed by hand first, it would be hidden either way */
+  await check(item,'cleared','gone with the next write that goes through',async function(){
+    if(note.hidden)throw new Error('not run: the note is not shown, so it cannot be seen going away');
+    pasteFile(ed,smallText);save();
+    if(lastWrite().refused)throw new Error('the small sprite was refused, so this case did not test what it says');
+    if(!note.hidden)throw new Error('a write went through and #savewarn is still shown');
+    /* and a new refusal after a good write is a new thing to say */
+    pasteFile(ed,big);save();
+    if(note.hidden)throw new Error('writes failed again after a good one and nothing was said');
+    return [];
+  });
+  await check(item,'once','said once',async function(){
+    if(note.hidden)throw new Error('not run: the note is not shown, so there is nothing to close');
+    need(ed,'savewarnx').click();
+    if(!note.hidden)throw new Error('the note cannot be closed');
+    save();save();
+    if(!lastWrite().refused)throw new Error('the write was not refused, so this case did not test what it says');
+    if(!note.hidden)throw new Error('the note was closed and the next refused write brought it back');
+    if(ed.doc.querySelectorAll('#savewarn').length!==1)throw new Error('more than one note');
+    return [];
   });
 });}
 
@@ -584,7 +719,7 @@ function runUndo(item,group,firstText,secondText){return guarded(item,group,asyn
 
 /* ---- the three moments an autosave is written, each on its own ---- */
 function runTriggers(item,group,text){return guarded(item,group,async function(editor){
-  function writes(store){return store.log.filter(function(e){return e.key===KEY;}).length;}
+  function writes(store){return store.log.filter(function(e){return e.key===KEY&&!e.refused&&!e.removed;}).length;}
   await check(item,'timer','after a change',async function(){
     var store=makeStorage(),ed=await editor(store),n=writes(store);
     pasteFile(ed,text);
@@ -608,7 +743,42 @@ function runTriggers(item,group,text){return guarded(item,group,async function(e
     var n=writes(store);
     ed.w.dispatchEvent(new ed.w.Event('pagehide'));
     if(writes(store)===n)throw new Error('leaving the page wrote nothing under '+KEY);
+    keyFitsShape(store);
     return [];
+  });
+});}
+/* The one thing this page asks of the value itself: the number in the key is the number of the
+   shape under it, and under v1 a frame is still a grid of cells. A build finds under its own key
+   only what it can read. One that found a newer shape there would open on an empty sprite and,
+   on its way out, save that over every tab. */
+function keyFitsShape(store){
+  var o=null;try{o=JSON.parse(store.getItem(KEY));}catch(e){}
+  var grid=!!o&&Array.isArray(o.docs)&&!!o.docs[0]&&Array.isArray(o.docs[0].frames)&&Array.isArray(o.docs[0].frames[0]);
+  if(!o||o.v!==GEN||(GEN===1&&!grid))
+    throw new Error('the value under '+KEY+' is not shape '+GEN+' (it says '+JSON.stringify(o&&o.v)+(GEN===1&&!grid?', and its frames are not grids of cells':'')+'): a shape the build before cannot read has to take a key of its own');
+}
+/* ---- a block lifted with Select and still in the air when the page is left ---- */
+/* The block lives beside its frame until it is put down. Save File writes the frame as it is
+   drawn, block included; the autosave has to store the same, or the block is gone after a reload. */
+function runFloating(item,group,text){return guarded(item,group,async function(editor){
+  var store=makeStorage(),ed=await editor(store);
+  pasteFile(ed,text);
+  var start=(await saveFile(ed)).data,row=Array.from(start.frames[0].glyphs[0]),x=-1;
+  for(var i=0;i<row.length-1&&x<0;i++)if(row[i]!==' ')x=i;
+  if(x<0)throw new Error('the first row of the sprite has nothing to lift');
+  await check(item,'shown','comes back as it was shown',async function(){
+    need(ed,'select').click();
+    var cell=ed.doc.querySelector('#grid .cell[data-x="'+x+'"][data-y="0"]');
+    if(!cell)throw new Error('the canvas has no cell '+x+',0 to press');
+    /* one cell marked with the mouse, then lifted and carried by the arrow keys, as a person would */
+    cell.dispatchEvent(new ed.w.MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1}));
+    ed.doc.dispatchEvent(new ed.w.MouseEvent('mouseup',{bubbles:true,button:0}));
+    for(i=0;i<2;i++)ed.doc.body.dispatchEvent(new ed.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+    var shown=(await saveFile(ed)).data;
+    if(!diff(start,shown).length)throw new Error('the block did not move, so this case did not test what it says');
+    await closeEditor(ed);
+    if(store.getItem(KEY)===null)throw new Error(leftNothing(store));
+    return diff(shown,(await saveFile(await editor(store))).data);
   });
 });}
 
@@ -715,8 +885,9 @@ async function runCases(){
   var source=await getText(editorUrl);
   adoptTokens(source);
   editorHtml=prepare(source);
+  await findKey();
   var cases=JSON.parse(await getText('selftest/cases.json'));
-  function wanted(item){return !only||item.id===only;}
+  function wanted(item){return (!only||item.id===only)&&!(item.from>GEN);}
   function group(title){var g={title:title,items:[]};groups.push(g);return g;}
 
   var byGroup={},g,i;
@@ -731,11 +902,21 @@ async function runCases(){
   var plain=await getText('selftest/'+cases.plain);
   for(i=0;i<cases.large.length;i++)if(wanted(cases.large[i]))await runLarge(cases.large[i],g,plain);
 
-  g=group('Work left in browser storage by older builds');
-  for(i=0;i<cases.autosaves.length;i++)if(wanted(cases.autosaves[i]))await runAutosave(cases.autosaves[i],g);
+  /* an autosave case sits under the heading it names, or under the first one */
+  var stored={},firstStored='Work left in browser storage by older builds';
+  function storedGroup(name){return stored[name]||(stored[name]=group(name));}
+  g=storedGroup(firstStored);
+  for(i=0;i<cases.autosaves.length;i++)if(wanted(cases.autosaves[i]))
+    await runAutosave(cases.autosaves[i],storedGroup(cases.autosaves[i].group||firstStored),plain);
   var written={id:'autosave-written',title:'An autosave is written without being asked for',
     source:'A moment after a change, when the tab goes to the background, and when the page is left.'};
   if(wanted(written))await runTriggers(written,g,base);
+  var refusedSave={id:'autosave-refused',from:2,title:'An autosave the browser refuses is said, and what was stored stays',
+    source:'Storage with room for 20,000 characters: a small sprite is stored, a larger one is refused, then the small one again.'};
+  if(wanted(refusedSave))await runRefused(refusedSave,storedGroup('When the browser has no room left'),base,plain);
+  var floating={id:'autosave-floating',from:2,title:'A block being moved when the page is left comes back where it was shown',
+    source:'One cell is marked with Select, carried two rows down with the arrow keys and not put down; then the page is left.'};
+  if(wanted(floating))await runFloating(floating,storedGroup('Work stored by Compact save'),base);
 
   g=group('Files that must be refused');
   for(i=0;i<cases.refusals.length;i++)if(wanted(cases.refusals[i]))await runRefusal(cases.refusals[i],g,base);

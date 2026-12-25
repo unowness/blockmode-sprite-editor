@@ -1,0 +1,155 @@
+{
+  "active": 1,
+  "tabs": [
+    {
+      "version": 4,
+      "id": "rows",
+      "width": 5,
+      "height": 4,
+      "palette": [
+        {
+          "key": "b",
+          "name": "Main",
+          "color": "#0057F0"
+        },
+        {
+          "key": "a",
+          "name": "Accent",
+          "color": "#F05940"
+        }
+      ],
+      "body_color": "#0057F0",
+      "accent_color": "#F05940",
+      "decoration_color": "#0057F0",
+      "extra_color": "#0057F0",
+      "background_color": null,
+      "fps": 12,
+      "active": 0,
+      "custom_glyphs": [
+        "◆"
+      ],
+      "custom_pinned": [
+        0
+      ],
+      "frames": [
+        {
+          "glyphs": [
+            "█▓▒░█",
+            "abécd",
+            "██   ",
+            "▀▀▀▀▀"
+          ],
+          "colors": [
+            "bbaab",
+            "babab",
+            "ab   ",
+            "bbbbb"
+          ],
+          "accent_mask": [
+            "  XX ",
+            " X X ",
+            "X    ",
+            "     "
+          ]
+        },
+        {
+          "glyphs": [
+            "     ",
+            "  ▄  ",
+            "     ",
+            "     "
+          ],
+          "colors": [
+            "     ",
+            "  b  ",
+            "     ",
+            "     "
+          ],
+          "accent_mask": [
+            "     ",
+            "     ",
+            "     ",
+            "     "
+          ]
+        }
+      ],
+      "glyphs": [
+        "█▓▒░█",
+        "abécd",
+        "██   ",
+        "▀▀▀▀▀"
+      ],
+      "colors": [
+        "bbaab",
+        "babab",
+        "ab   ",
+        "bbbbb"
+      ],
+      "accent_mask": [
+        "  XX ",
+        " X X ",
+        "X    ",
+        "     "
+      ]
+    },
+    {
+      "version": 4,
+      "id": "sprite",
+      "width": 3,
+      "height": 1,
+      "palette": [
+        {
+          "key": "b",
+          "name": "Main",
+          "color": "#0057F0"
+        },
+        {
+          "key": "a",
+          "name": "Accent",
+          "color": "#F05940"
+        },
+        {
+          "key": "d",
+          "name": "Detail",
+          "color": "#8BBF05"
+        },
+        {
+          "key": "e",
+          "name": "Extra",
+          "color": "#141414"
+        }
+      ],
+      "body_color": "#0057F0",
+      "accent_color": "#F05940",
+      "decoration_color": "#8BBF05",
+      "extra_color": "#141414",
+      "background_color": "#2b2d42",
+      "fps": 8,
+      "active": 0,
+      "custom_glyphs": [],
+      "custom_pinned": [],
+      "frames": [
+        {
+          "glyphs": [
+            "█▓▒"
+          ],
+          "colors": [
+            "bbd"
+          ],
+          "accent_mask": [
+            "   "
+          ]
+        }
+      ],
+      "glyphs": [
+        "█▓▒"
+      ],
+      "colors": [
+        "bbd"
+      ],
+      "accent_mask": [
+        "   "
+      ]
+    }
+  ]
+}

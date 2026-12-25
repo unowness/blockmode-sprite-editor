@@ -2,8 +2,9 @@
   "about": [
     "The cases of tools/selftest.html.",
     "files: a sprite file and, beside it, the version 4 document the editor has to make of it. 'expected': 'same' means the file is its own expectation (it was written by today's editor).",
-    "autosaves: a value as a build left it under the autosave key, and the tabs the editor has to restore from it.",
-    "large: sprites too big to keep as files; the page draws them from width, height and frames, on the fields of 'plain'.",
+    "autosaves: a value as a build left it under the autosave key, and the tabs the editor has to restore from it. 'key' is the key it sits under, 'v1' unless said (every build before Compact save) or 'v2' (Compact save). 'also' puts a second value under another key, for the day both hold work. 'rule' instead of a file: megabytes of the old shape, drawn by the page; 'tight' says the value is meant to leave no room for the new one beside it. 'room' is a smaller limit for the stand-in storage, in characters, to meet that corner with small files; 'edit' adds a frame before the page is left, so that what is written is newer than everything stored. 'group' is the heading the case sits under.",
+    "large: sprites too big to keep as files; the page draws them from width, height and frames, on the fields of 'plain'. 'tabs' instead of 'frames' is one sprite a tab, a frame count each; 'over' adds that many frames to the last tab after the reload, and by then the autosave has to be refused and said.",
+    "from: 2 on a case means it is for an editor that has Compact save. The page asks the editor which autosave key it writes; one still on 'v1' (index.html until the next promotion) is not given the case, and its count stays what it was.",
     "refusals: text the editor must refuse, leaving the open sprite as it was and no step in Undo.",
     "known: a defect that is reported and not fixed. The check still runs and still fails; the page says so in words instead of turning red. 'target' limits it to lab or index. When the defect is fixed the page says 'fixed': delete the entry.",
     "To add a file: put it in files/, write its expected result beside it (read it, do not copy it from the editor blindly), add an entry here with a one-line 'source' saying where the file came from."
@@ -21,11 +22,23 @@
     {
       "id": "large-128x128x18",
       "title": "128 by 128 cells, 18 frames",
-      "source": "Drawn by the page from a rule. 294,912 cells: the smallest sprite on the largest canvas that today's autosave cannot hold.",
+      "source": "Drawn by the page from a rule. 294,912 cells: the smallest sprite on the largest canvas that the autosave could not hold before Compact save.",
       "width": 128, "height": 128, "frames": 18,
       "known": [
-        {"check": "autosave", "why": "Autosave stores every cell as its own object, 18 characters a cell, and a browser lets a page keep 5,242,880 characters. Past about 290,000 cells in all tabs together (128 by 128 with 18 frames) the write is refused and the editor says nothing: after a reload the sprite is back at the last state that fitted. Measured in Chrome 159 on lab.html and index.html: 17 frames are stored, 18 are not. Compact save (feature 6) is the remedy: the Save File form of the same sprite is 3 characters a cell."}
+        {"check": "autosave", "target": "index", "why": "index.html stores every cell as its own object, 18 characters a cell, and a browser lets a page keep 5,242,880 characters. Past about 290,000 cells in all tabs together (128 by 128 with 18 frames) the write is refused and the editor says nothing: after a reload the sprite is back at the last state that fitted. Fixed in lab.html by Compact save (2 characters a cell, and a note when a write is refused); production gets it with the next promotion."}
       ]
+    },
+    {
+      "id": "large-128x128x60", "from": 2,
+      "title": "128 by 128 cells, 60 frames",
+      "source": "Drawn by the page from a rule. 983,040 cells: the largest canvas with as many frames as a sprite may have. About 2,014,000 characters in storage, 2.05 a cell; the shape before Compact save would have needed 17.7 million.",
+      "width": 128, "height": 128, "frames": 60
+    },
+    {
+      "id": "large-three-tabs", "from": 2,
+      "title": "Three tabs of 128 by 128 cells with 60, 60 and 35 frames, then two frames more",
+      "source": "Drawn by the page from a rule. 2,539,520 cells, about 5,203,000 characters in storage: one frame short of the last that fits (60, 60 and 36 frames are 5,236,674 of the 5,242,880 characters a page may keep; measured in Chrome 159). Two frames more is past it: the write has to be refused, what was stored has to stay, and the editor has to say so.",
+      "width": 128, "height": 128, "tabs": [60, 60, 35], "over": 2
     }
   ],
   "files": [
@@ -132,6 +145,52 @@
       "title": "Three tabs as today's editor stores them",
       "source": "Genuine. Written to storage by today's lab (c5f1f7c). This is the shape your own unsaved sprites are in now; Compact save has to keep reading it.",
       "file": "autosave/autosave-today.json", "expected": "autosave/autosave-today.expected.json"
+    },
+    {
+      "id": "autosave-index-emoji", "from": 2,
+      "title": "Production's storage after it opened a sprite with an emoji in it",
+      "source": "Genuine. Written to storage by index.html as production serves it today (290b3c5) after opening files/v4-emoji.json. It reads a row by UTF-16 unit, so each such glyph is left as two cells with one half in each. Written out as one string the halves would join and the row would come back a cell short; Compact save keeps such a row as a list of its cells.",
+      "file": "autosave/autosave-index-emoji.json", "expected": "autosave/autosave-index-emoji.expected.json"
+    },
+    {
+      "id": "autosave-old-128x128x17", "from": 2,
+      "title": "The largest value the old shape could hold: 128 by 128 cells, 17 frames",
+      "source": "Drawn by the page in the old shape, one object a cell: 5,018,370 characters of the 5,242,880 a page may keep, so the new value has no room beside it. The first write is refused; the old value is then rewritten where it lies, the same work in the new shape and in one write, and beside that the new value fits under its own key.",
+      "rule": {"width": 128, "height": 128, "frames": 17}, "tight": true
+    },
+    {
+      "id": "autosave-2026-12", "from": 2, "group": "Work stored by Compact save",
+      "title": "Four tabs as Compact save stores them",
+      "source": "Genuine. Written to storage by the lab build that introduced Compact save (2026-12-25): the three tabs of autosave-today.json restored from the old key, and a fourth holding files/v4-emoji.json. Rows of strings under the new key.",
+      "key": "v2", "file": "autosave/autosave-2026-12.json", "expected": "autosave/autosave-2026-12.expected.json"
+    },
+    {
+      "id": "autosave-hand-compact", "from": 2, "group": "Work stored by Compact save",
+      "title": "A stored value that bends the rules",
+      "source": "Hand-made, in the new shape. A row kept as a list with two code points in one cell, rows too short, too long and missing, a frame with no paint rows, a paint the palette does not have, an open frame that does not exist, no fps.",
+      "key": "v2", "file": "autosave/autosave-hand-compact.json", "expected": "autosave/autosave-hand-compact.expected.json"
+    },
+    {
+      "id": "autosave-both-same", "from": 2, "group": "An older build saved after the move",
+      "title": "Both keys hold the same sprites: no tab comes back twice",
+      "source": "autosave-2026-12.json under the new key and autosave-today.json under the old one, as when a tab left open on the older build is closed after the update. Its three sprites are already open, so the four tabs come back and nothing is added.",
+      "key": "v2", "file": "autosave/autosave-2026-12.json", "expected": "autosave/autosave-2026-12.expected.json",
+      "also": {"key": "v1", "file": "autosave/autosave-today.json"}
+    },
+    {
+      "id": "autosave-both-differ", "from": 2, "group": "An older build saved after the move",
+      "title": "Both keys hold different sprites: every one of them comes back",
+      "source": "autosave-2026-12.json under the new key and autosave-2026-09.json under the old one, as when work went on in an older build after the update. Neither value says which is later, so none is dropped: four tabs, then the two the old key holds.",
+      "key": "v2", "file": "autosave/autosave-2026-12.json", "expected": "autosave/autosave-both-differ.expected.json",
+      "also": {"key": "v1", "file": "autosave/autosave-2026-09.json"}
+    },
+    {
+      "id": "autosave-both-tight", "from": 2, "group": "An older build saved after the move",
+      "title": "Both keys hold work, a frame is added, and there is no room to write it all a second time",
+      "source": "The two values of the case above in storage that holds 10,000 characters. With the added frame the six tabs are 5,813 characters: they fit neither beside the old value (5,271) nor twice. The old value has to be rewritten small where it lies (2,087), and then everything goes under the new key. A full copy written under the old key instead would leave the new key holding the four tabs as they were, and they would come back beside the newer ones at every start. If the stored shape changes size, 'room' has to stay between the six tabs plus the four (9,466 with the key names) and the six tabs plus the old value (11,140).",
+      "key": "v2", "file": "autosave/autosave-2026-12.json", "expected": "autosave/autosave-both-differ.expected.json",
+      "also": {"key": "v1", "file": "autosave/autosave-2026-09.json"},
+      "room": 10000, "edit": true, "tight": true
     }
   ],
   "refusals": [

@@ -584,6 +584,10 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
      width now and the column stays ragged like the glyph groups around it. */
   #hint{margin:0 0 32px;}   /* + the palette's own 8px gap = 40 to the first glyph group */
   #hintdraw{margin:8px 0 0;}    /* a cluster gap under the stage; .paintbar's 40 does the rest */
+  /* The same slot and the same gap, one place earlier: stage -> 8 -> this -> 8 -> the drawing hint.
+     A hint is advice and is set in the label grey; this is the state of the person's work, so it
+     takes the ink of the page. That one step is all that tells the two apart. */
+  #savewarn{margin:8px 0 0;color:var(--main-text);}
   /* This one rides INSIDE a bar, beside a .tool, so it takes the row's spacing from the row's own
      8px gap and its height from the tool it sits next to: 8px padding instead of 9 makes it the
      same 50px box, not a 52px one that would sit 1px proud top and bottom.
@@ -1106,6 +1110,16 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
   <div class="fsbottom" id="fsbottom">
     <div class="fspanel" id="fspaint"><span class="fscustom-label">PAINT</span></div>
     <div class="fspanel" id="fscustom"><span class="fscustom-label">CUSTOM</span></div>
+  </div>
+
+  <!-- Said only while the browser is refusing the autosave (saveSaid). It is the same plate as the
+       hints because it is the same kind of thing, a sentence from the page, but it is not one of
+       them: nothing remembers that it was closed, and Show Onboarding does not bring it back. It
+       sits under the stage, ahead of the drawing hint, because that is where the eyes are while
+       the work that is not being kept is being made. -->
+  <div class="hint" id="savewarn" role="status" hidden>
+    <span id="savewarntext"></span>
+    <button class="hint-x" id="savewarnx" title="Dismiss" aria-label="Dismiss this note"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor"><path d="M11 3L3 11"/><path d="M11 11L3 3"/></svg></button>
   </div>
 
   <!-- How the two mouse buttons differ, said where the drawing happens. -->
@@ -3583,37 +3597,150 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
           Manual JSON export/import stays the explicit save/share path.
           undo/redo stacks are intentionally NOT persisted.
      ============================================================ */
-  var LS_KEY='blockmode:lab:v1', saveTimer=null;
-  function serializeState(){
-    return JSON.stringify({v:1,active:activeDoc,docs:docs.map(function(d){
-      return {name:d.name,id:d.id,w:d.w,h:d.h,palette:paletteOf(d),
-        bgOn:d.bgOn,bgColor:d.bgColor,custom:d.custom,lock:d.lock,frames:d.frames,active:d.active,fps:d.fps};
-    })});
+  /* A frame is stored the way Save File writes it - a string of glyphs and a string of paint keys
+     for each row - and no longer as an object for each cell: 2 characters a cell where there were
+     18. A browser lets a page keep 5,242,880 characters, and at 18 a 128 by 128 sprite stopped
+     being stored at its 18th frame without a word being said.
+     The new shape has a key of its own instead of the old key with a higher number inside. An
+     older build cannot read the shape; finding it under its own key it would open on an empty
+     sprite and, on its way out, save that over every tab - one stale cached page or one release
+     taken back is all that needs. With two keys a build can only overwrite what it is able to
+     read. Whoever changes the shape next: a shape the build before cannot read takes a new key. */
+  var LS_KEY='blockmode:lab:v2', LS_OLD='blockmode:lab:v1', saveTimer=null;
+  /* What LS_OLD held when this session read it, for as long as that value is still this
+     session's to replace: null before, and null again once the work is under LS_KEY. */
+  var oldRaw=null;
+  /* The rows frameToStrings makes, for any tab (that one measures the open tab) and without the
+     accent mask, which only repeats the paint row. A row stays a string only while cutting it
+     back into code points gives the same cells: an older build could leave the two halves of one
+     glyph in two neighbouring cells, and joined they would come back as a single cell with the
+     rest of the row pulled left. Such a row is kept as a list of its cells, which stringsToGrid
+     reads without knowing the difference. */
+  function packFrame(g,w,h){
+    var glyphs=[],colors=[];
+    for(var y=0;y<h;y++){
+      var row=g[y],gr='',cr='',plain=true;
+      for(var x=0;x<w;x++){
+        var c=row[x],ch=c.g;
+        if(ch.length!==1||(ch.charCodeAt(0)&0xF800)===0xD800)plain=false;
+        gr+=ch;cr+=(ch===' ')?' ':c.l;
+      }
+      if(!plain){
+        var back=Array.from(gr),same=back.length===w;
+        for(x=0;same&&x<w;x++)same=back[x]===row[x].g;
+        if(!same)gr=row.map(function(c){return c.g;});
+      }
+      glyphs.push(gr);colors.push(cr);
+    }
+    return {glyphs:glyphs,colors:colors};
   }
-  function saveState(){try{localStorage.setItem(LS_KEY,serializeState());}catch(e){}}   /* ignore quota / private mode */
+  /* `shown` is the open tab, and it is stored as it is drawn, the way Save File writes it: a
+     block being moved lives in ui.selBuf, not in its frame, and stored without it the block was
+     simply gone after a reload. */
+  function packDoc(d,shown){
+    return {name:d.name,id:d.id,w:d.w,h:d.h,palette:paletteOf(d),
+      bgOn:d.bgOn,bgColor:d.bgColor,custom:d.custom,lock:d.lock,active:d.active,fps:d.fps,
+      frames:d.frames.map(function(g,f){return packFrame(shown&&f===d.active&&ui.selBuf?overlayBuf(g):g,d.w,d.h);})};
+  }
+  function serializeState(){
+    return JSON.stringify({v:2,active:activeDoc,docs:docs.map(function(d,i){return packDoc(d,i===activeDoc);})});
+  }
+  function put(key,s){try{localStorage.setItem(key,s);return true;}catch(e){return false;}}   /* quota / private mode */
+  /* true while LS_OLD still holds exactly what this session read from it. A tab left open on an
+     older build saves there too, and what it wrote since has been read by nobody. */
+  function oldIsOurs(){
+    if(oldRaw===null)return false;
+    try{return localStorage.getItem(LS_OLD)===oldRaw;}catch(e){return false;}
+  }
+  function saveState(){
+    var s;
+    try{s=serializeState();}catch(e){saveSaid(false);return;}
+    var moved=put(LS_KEY,s),kept=moved;
+    /* No room for the new value beside the one an older build left, which is nine times its
+       size. That one is then rewritten where it lies - the same work in the new shape, in one
+       write, and a write either replaces a value whole or leaves it as it was, so there is no
+       moment with neither - and beside the small one the new value fits.
+       It is the stored work that is rewritten, read again, not what is open now. What is open
+       may hold the tabs of the new key as well (both keys held work at the start), and a full
+       copy under each key is more than a page may keep once the sprites are large: the copy
+       under the new key then never gets replaced and comes back, stale, at every start. */
+    if(!moved&&oldIsOurs()){
+      var old=readSaved(LS_OLD);
+      var small=old&&JSON.stringify({v:2,active:old.active,docs:old.docs.map(function(d){return packDoc(d);})});
+      if(small&&put(LS_OLD,small)){oldRaw=small;moved=kept=put(LS_KEY,s);}
+    }
+    /* The old value is let go here and nowhere else: after the same work is under the new key. */
+    if(moved){
+      if(oldIsOurs()){try{localStorage.removeItem(LS_OLD);}catch(e){}}
+      oldRaw=null;
+    }
+    saveSaid(kept);
+  }
+  /* A refused write used to be swallowed: the person went on drawing and a reload brought back
+     the last state that had fitted. It is said now, once - when writes start failing, not at
+     every one that fails after it - and it stops being said with the first write that goes
+     through. Closing the note holds until then: it is not asked again 400 ms later. */
+  var saveLost=false;
+  function saveSaid(kept){
+    if(kept===!saveLost)return;
+    saveLost=!kept;
+    $('savewarn').hidden=kept;
+  }
+  /* "each sprite", because Save File writes the open tab only, and the writes that get refused
+     are the ones with several large tabs in them. */
+  $('savewarntext').textContent='Your latest changes are not saved in this browser \u2014 use Save File to keep each sprite.';
+  $('savewarnx').onclick=function(){$('savewarn').hidden=true;};
   function scheduleSave(){if(saveTimer)clearTimeout(saveTimer);saveTimer=setTimeout(saveState,400);}
-  function restoreState(){
-    var raw;try{raw=localStorage.getItem(LS_KEY);}catch(e){return false;}
-    if(!raw)return false;
+  /* One stored value, whichever build wrote it -> {raw, docs, active}; null if there is none or
+     it cannot be read. */
+  function readSaved(key){
+    var raw;try{raw=localStorage.getItem(key);}catch(e){return null;}
+    if(!raw)return null;
     try{
       var o=JSON.parse(raw);
-      if(!o||o.v!==1||!Array.isArray(o.docs)||!o.docs.length)return false;
+      if(!o||(o.v!==1&&o.v!==2)||!Array.isArray(o.docs)||!o.docs.length)return null;
       var built=o.docs.map(function(s){
         if(!(s.w>=1&&s.h>=1)||!Array.isArray(s.frames)||!s.frames.length)throw 0;   /* corrupt -> bail to default */
         var d=newDoc(s.name,s.w,s.h);
-        /* v stays 1: a save written before paints could be added carries the four old fields
-           instead of a palette, and rejecting it would throw the operator's tabs away. */
+        /* a save written before paints could be added carries the four old fields instead of a
+           palette, and rejecting it would throw the operator's tabs away. */
         d.id=s.id||'';
         d.palette=Array.isArray(s.palette)?normalizePalette(s.palette):paletteFromLegacy(s);
         d.bgOn=s.bgOn!==false;d.bgColor=s.bgColor||d.bgColor;
         d.custom=Array.isArray(s.custom)?s.custom.slice(0,20):[];
         d.lock=Array.isArray(s.lock)?s.lock.slice(0,20):null;normalizeLock(d);
-        d.fps=s.fps||d.fps;d.frames=s.frames;d.active=Math.min(s.active||0,s.frames.length-1);
+        d.fps=s.fps||d.fps;
+        /* Each frame says its own shape. A grid of cells is what every build before this one
+           stored, and it is taken as it is, as it always was. Rows of strings are read by the
+           reader Save File's rows go through, so the two cannot drift apart; the size is checked
+           first because this path builds w by h cells for whatever number it is handed. */
+        var keys=paletteKeys(d);
+        d.frames=s.frames.map(function(f){
+          if(Array.isArray(f))return f;
+          if(!f||!Array.isArray(f.glyphs)||s.w>512||s.h>512)throw 0;
+          return stringsToGrid(f.glyphs,f.colors,null,s.w,s.h,keys);
+        });
+        d.active=Math.min(s.active||0,d.frames.length-1);
         return d;
       });
-      docs=built;activeDoc=Math.min(o.active||0,docs.length-1);
-      return true;
-    }catch(e){return false;}
+      return {raw:raw,docs:built,active:Math.min(o.active||0,built.length-1)};
+    }catch(e){return null;}
+  }
+  function restoreState(){
+    var now=readSaved(LS_KEY),old=readSaved(LS_OLD);
+    if(old)oldRaw=old.raw;
+    /* Both keys hold work: an older build has saved since this one moved in - a tab left open
+       across an update, or the update taken back for a while. Nothing in either value says which
+       is the later one, so neither is chosen: every tab the old key has that is not already open
+       comes in after the others, and the old key is let go by the next save like any other. */
+    if(now&&old){
+      var open=now.docs.map(function(d){return JSON.stringify(packDoc(d));});
+      old.docs.forEach(function(d){if(open.indexOf(JSON.stringify(packDoc(d)))<0)now.docs.push(d);});
+    }
+    var got=now||old;
+    if(!got)return false;
+    docs=got.docs;activeDoc=got.active;
+    return true;
   }
   window.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')saveState();});
   window.addEventListener('pagehide',saveState);
