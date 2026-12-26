@@ -2203,6 +2203,50 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
   function selectFrame(i){D().active=i;if(ui.playing)ui.playIdx=i;render();renderFrames();}
   function addFrame(){var d=D();if(d.frames.length>=MAX_FRAMES)return;pushUndo();d.frames.splice(d.active+1,0,cloneGrid(curGrid()));d.active++;render();renderFrames();}
   function delFrame(){var d=D();if(d.frames.length<=1)return;pushUndo();d.frames.splice(d.active,1);if(d.active>=d.frames.length)d.active=d.frames.length-1;build();renderFrames();}
+
+  /* ---- Shift frame ----
+     With nothing selected the arrow keys move the drawing itself, a cell a press: the frame on
+     screen, or with Shift every frame of the sprite. What leaves on one side comes back in on
+     the other, so no press can lose a cell and the opposite arrow always puts the drawing back.
+     Like the paper strip of a zoetrope: turn it, and the picture that leaves the window is the
+     next one to come round. A glyph travels whole - a quarter block stays the glyph it is,
+     nothing is recomposed - and Mirror has no part in this. */
+  var ARROW={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  function shiftGrid(g,dx,dy){
+    var y;
+    if(dy>0)g.unshift(g.pop());else if(dy<0)g.push(g.shift());
+    if(dx)for(y=0;y<g.length;y++){if(dx>0)g[y].unshift(g[y].pop());else g[y].push(g[y].shift());}
+  }
+  /* Would the frame look any different a cell over? An empty one would not, and neither would
+     one filled from edge to edge with the same cell. A blank's paint is never seen, so it is
+     not compared. */
+  function shiftShows(g,dx,dy){
+    var h=g.length,w=g[0].length,x,y,a,b;
+    for(y=0;y<h;y++)for(x=0;x<w;x++){
+      a=g[y][x];b=g[(y+dy+h)%h][(x+dx+w)%w];
+      if(a.g!==b.g||(a.g!==' '&&a.l!==b.l))return true;
+    }
+    return false;
+  }
+  /* One press is one step of Undo whatever it moved: sixty frames come back together. A key
+     held down repeats, and the whole hold stays the one step its first move took - the way a
+     stroke is one step however many cells it crosses. shiftRun is that step while the hold
+     lasts: every fresh press of any key ends it (see the keydown handler), and if the history
+     has been touched in the middle of a hold, what is left of the hold takes a step of its own.
+     Returns whether anything moved; only then is the key taken from the page, which otherwise
+     scrolls by it as it always did. */
+  var shiftRun=null;
+  function shiftFrame(dx,dy,all){
+    if(ui.playing||dragInFlight()||ui.sel||ui.selBuf||!onbEl.hidden)return false;
+    var d=D(),fr=all?d.frames:[curGrid()],r=shiftRun;
+    if(!fr.some(function(g){return shiftShows(g,dx,dy);}))return false;   /* nothing to move, so no step to take back either */
+    if(!(r&&r.d===d&&r.n===d._undo.length&&r.top===d._undo[r.n-1]&&!d._redo.length)){
+      pushUndo();shiftRun={d:d,n:d._undo.length,top:d._undo[d._undo.length-1]};
+    }
+    fr.forEach(function(g){shiftGrid(g,dx,dy);});
+    render();   /* at rest, so this also marks the JSON text as behind, schedules the autosave and syncs Scale */
+    return true;
+  }
   function play(){var d=D();if(ui.playing||d.frames.length<2)return;commitSelection();ui.playing=true;ui.playIdx=d.active;setPlayState();
     ui.playTimer=setInterval(function(){ui.playIdx=(ui.playIdx+1)%d.frames.length;render();
       [].forEach.call($('frames').children,function(b,i){b.classList.toggle('on',i===ui.playIdx);});},Math.round(1000/d.fps));}
@@ -3207,6 +3251,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
 
   /* keyboard */
   document.addEventListener('keydown',function(e){
+    if(!e.repeat)shiftRun=null;   /* a fresh press, wherever it lands: the step a held arrow was adding to is closed */
     var t=e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||e.target.isContentEditable)return;
     var meta=e.metaKey||e.ctrlKey;
     /* selection editing — only with an active selection in Select mode */
@@ -3226,6 +3271,10 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
       }
       if(done){e.preventDefault();return;}
     }
+    /* The arrows with nothing selected move the drawing, with Shift in every frame. Cmd, Ctrl
+       and Alt with an arrow stay the browser's, and an arrow that moves nothing is not taken. */
+    var ar=!meta&&!e.altKey&&ARROW.hasOwnProperty(e.key)&&ARROW[e.key];
+    if(ar){if(shiftFrame(ar[0],ar[1],e.shiftKey))e.preventDefault();return;}
     if(meta&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();undo();}
     else if(meta&&((e.key.toLowerCase()==='z'&&e.shiftKey)||e.key.toLowerCase()==='y')){e.preventDefault();redo();}
     else if(!meta){

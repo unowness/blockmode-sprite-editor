@@ -10,8 +10,10 @@
 
   Opens the editor in a frame, feeds it the files in tools/selftest/, and compares what the editor
   gives back with what is stored beside each file. Nothing is checked by eye.
-  The last group is about the text itself after work done by hand: what Copy, Save File and the
+  One group is about the text itself after work done by hand: what Copy, Save File and the
   JSON box hand out once a cell has been drawn, and what becomes of text typed into the box.
+  The last is about the arrow keys with nothing selected, which move the drawing: which way,
+  in which frames, how Undo counts it, and where the keys are left alone.
 
       python3 -m http.server 4610          (from the repository root)
       http://localhost:4610/tools/selftest.html                 the lab
@@ -426,6 +428,34 @@ function setFps(ed,doc){
   f.value=v;f.dispatchEvent(new ed.w.Event('change',{bubbles:true}));
   return v;
 }
+/* A key, as the editor hears one: on the page, or in the field that is named. Says whether the
+   editor took the key for itself (the page then does not scroll by it). */
+function pressKey(ed,key,how,field){
+  how=how||{};
+  var e=new ed.w.KeyboardEvent('keydown',{key:key,bubbles:true,cancelable:true,
+    shiftKey:!!how.shift,metaKey:!!how.meta,ctrlKey:!!how.ctrl,altKey:!!how.alt,repeat:!!how.repeat});
+  return !(field||ed.doc.body).dispatchEvent(e);
+}
+var ARROWS={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+/* The document Save File has to write once the drawing has moved by one cell, in the open frame
+   or in every frame. Worked out here from the rows of the file, not asked of the editor: every
+   row is turned like a ring, counted in glyphs and not in UTF-16 units, and what leaves on one
+   side comes back in on the other. */
+function ring(list,by){var n=list.length;return list.map(function(v,i){return list[((i-by)%n+n)%n];});}
+function movedDoc(doc,key,all){
+  var dx=ARROWS[key][0],dy=ARROWS[key][1],d=JSON.parse(JSON.stringify(doc));
+  d.frames=d.frames.map(function(f,i){
+    if(!all&&i!==d.active)return f;
+    var out={};
+    Object.keys(f).forEach(function(k){out[k]=ring(f[k],dy).map(function(row){return ring(Array.from(row),dx).join('');});});
+    return out;
+  });
+  var open=d.frames[d.active];
+  d.glyphs=open.glyphs;d.colors=open.colors;d.accent_mask=open.accent_mask;
+  return d;
+}
+/* autosaves that went through, so far */
+function savesIn(store){return store.log.filter(function(e){return e.key===KEY&&!e.refused&&!e.removed;}).length;}
 
 /* ============================================================
    4. Comparing two documents as data
@@ -1104,6 +1134,300 @@ function runBox(item,group,baseText,otherText){return guarded(item,group,async f
   }
 });}
 
+/* ---- the arrow keys with nothing selected: the drawing moves ---- */
+/* One cell a press, in the open frame; with Shift, in every frame. "kind" says which story is
+   told: 'moves' (which way, and that nothing is lost at the edge), 'frames' (which frames),
+   'undo' (what a press is to Undo), 'text' (what Copy, Save File, the JSON box and the autosave
+   hand out afterwards), 'idle' (where the keys must be left alone).
+   Every case starts with the check "alive": one arrow pressed in an editor of its own. Where
+   that moves nothing the editor does not have the feature, and the case stops there instead of
+   passing on the checks that ask for nothing to happen. */
+function runShift(item,group,texts){return guarded(item,group,async function(editor){
+  var text=texts[item.file||'other'];
+  /* `when`: the two documents have to be the same, or the check stops here and says where */
+  function must(want,got,when){
+    var d=diff(want,got);
+    if(d.length)throw new Error(when+': '+d.length+' difference'+(d.length===1?'':'s')+', the first at '+where(d[0])+' (expected '+show(d[0].expected)+', got '+show(d[0].actual)+')');
+  }
+  async function now(ed){return (await saveFile(ed)).data;}
+  /* a new editor with the file open and nothing in its Undo but that opening */
+  async function fresh(fileText,store){
+    var ed=await editor(store||makeStorage(),{seen:item.seen});
+    var blank=await now(ed);   /* the sprite a new editor starts with */
+    var dialogs=pasteFile(ed,fileText||text);
+    if(dialogs.length)throw new Error('the editor refused the file ('+said(dialogs)+')');
+    return {ed:ed,doc:await now(ed),blank:blank};
+  }
+  var s=await fresh(),ed=s.ed,doc=s.doc,keys=Object.keys(ARROWS),i;
+  var alive=await check(item,'alive','an arrow key moves the drawing',async function(){
+    var t=await fresh();
+    pressKey(t.ed,'ArrowRight');
+    if(!diff(t.doc,await now(t.ed)).length)throw new Error('ArrowRight pressed with nothing selected moved nothing: this editor does not move the drawing by the arrow keys. The rest of the case was not run.');
+    return [];
+  });
+  if(!alive)return;
+
+  if(item.kind==='moves'){
+    var names={ArrowRight:'right',ArrowLeft:'left',ArrowUp:'up',ArrowDown:'down'};
+    for(i=0;i<keys.length;i++)await check(item,names[keys[i]],names[keys[i]],async function(){
+      var want=movedDoc(doc,keys[i],false);
+      pressKey(ed,keys[i]);
+      doc=await now(ed);   /* the next check starts from what this press left, right or wrong */
+      return diff(want,doc);
+    });
+    await check(item,'back','there and back',async function(){
+      var start=await now(ed),pairs=[['ArrowRight','ArrowLeft'],['ArrowDown','ArrowUp']];
+      for(var n=0;n<pairs.length;n++){
+        pressKey(ed,pairs[n][0]);
+        if(!diff(start,await now(ed)).length)throw new Error(pairs[n][0]+' moved nothing, so this case did not test what it says');
+        pressKey(ed,pairs[n][1]);
+        must(start,await now(ed),'after '+pairs[n][0]+' and '+pairs[n][1]);
+      }
+      return [];
+    });
+    /* as many presses as the canvas is wide, or high, is once round: every cell is back where it was */
+    await check(item,'lap','once round the canvas, nothing lost at the edge',async function(){
+      var start=await now(ed),n;
+      for(n=0;n<start.width;n++)pressKey(ed,'ArrowRight');
+      must(start,await now(ed),'after '+start.width+' presses of ArrowRight on a canvas '+start.width+' cells wide');
+      for(n=0;n<start.height;n++)pressKey(ed,'ArrowUp');
+      must(start,await now(ed),'after '+start.height+' presses of ArrowUp on a canvas '+start.height+' cells high');
+      return [];
+    });
+    await check(item,'canvas','the canvas shows what the file says',async function(){
+      var before=await now(ed);
+      pressKey(ed,'ArrowLeft');
+      var after=await now(ed),rows=activeRows(after),cells=ed.doc.querySelectorAll('#grid .cell'),out=[];
+      if(!diff(before,after).length)throw new Error('ArrowLeft moved nothing, so this case did not test what it says');
+      for(var n=0;n<cells.length;n++){
+        var at={x:+cells[n].dataset.x,y:+cells[n].dataset.y};
+        if(cells[n].textContent!==rows[at.y][at.x])out.push({path:'the canvas, '+cellName(at),expected:rows[at.y][at.x],actual:cells[n].textContent});
+      }
+      return out;
+    });
+  }
+
+  if(item.kind==='frames'){
+    await check(item,'one','a plain arrow: the open frame only',async function(){
+      var want=movedDoc(doc,'ArrowUp',false);
+      pressKey(ed,'ArrowUp');doc=await now(ed);
+      return diff(want,doc);
+    });
+    await check(item,'all','with Shift: every frame',async function(){
+      if(doc.frames.length<2)throw new Error('the file has one frame, so this case did not test what it says');
+      var want=movedDoc(doc,'ArrowLeft',true);
+      pressKey(ed,'ArrowLeft',{shift:true});doc=await now(ed);
+      must(want,doc,'after Shift+ArrowLeft');
+      want=movedDoc(doc,'ArrowDown',true);
+      pressKey(ed,'ArrowDown',{shift:true});doc=await now(ed);
+      return diff(want,doc);
+    });
+    /* the other file: its second frame is empty */
+    await check(item,'empty','an empty open frame: Shift still moves the others',async function(){
+      var two=await fresh(texts.base),buttons=two.ed.doc.querySelectorAll('#frames .fbtn');
+      need(two.ed,'frames');
+      if(buttons.length<2)throw new Error('the editor shows no button for the second frame');
+      buttons[1].click();
+      var open=await now(two.ed);
+      if(open.frames[open.active].glyphs.join('').trim())throw new Error('the open frame is not an empty one, so this case did not test what it says');
+      if(pressKey(two.ed,'ArrowRight'))throw new Error('a plain arrow on an empty frame moves nothing, and the editor took the key from the page all the same');
+      must(open,await now(two.ed),'after a plain arrow on the empty frame');
+      var want=movedDoc(open,'ArrowRight',true);
+      pressKey(two.ed,'ArrowRight',{shift:true});
+      return diff(want,await now(two.ed));
+    });
+  }
+
+  if(item.kind==='undo'){
+    /* After the first Undo the only step left is the opening of the file: one more Undo has to
+       give the sprite the editor started with, or the press left more than one step behind. */
+    await check(item,'press','one press is one step',async function(){
+      pressKey(ed,'ArrowDown');
+      if(!diff(doc,await now(ed)).length)throw new Error('ArrowDown moved nothing, so this case did not test what it says');
+      need(ed,'undo').click();
+      must(doc,await now(ed),'after one Undo');
+      need(ed,'undo').click();
+      return diff(s.blank,await now(ed));
+    });
+    await check(item,'redo','Redo makes the move again',async function(){
+      var t=await fresh();
+      pressKey(t.ed,'ArrowLeft');
+      var after=await now(t.ed);
+      need(t.ed,'undo').click();
+      must(t.doc,await now(t.ed),'after Undo');
+      need(t.ed,'redo').click();
+      return diff(after,await now(t.ed));
+    });
+    await check(item,'all','Shift+arrow over every frame is one step',async function(){
+      var t=await fresh();
+      pressKey(t.ed,'ArrowRight',{shift:true});
+      must(movedDoc(t.doc,'ArrowRight',true),await now(t.ed),'after Shift+ArrowRight');
+      need(t.ed,'undo').click();
+      must(t.doc,await now(t.ed),'after one Undo, where every frame has to be back together');
+      need(t.ed,'undo').click();
+      return diff(t.blank,await now(t.ed));
+    });
+    /* a key held down: the browser sends the press once and then repeats of it */
+    await check(item,'held','a key held down is one step, however far it went',async function(){
+      var t=await fresh(),want=t.doc;
+      pressKey(t.ed,'ArrowRight');want=movedDoc(want,'ArrowRight',false);
+      for(var n=0;n<4;n++){pressKey(t.ed,'ArrowRight',{repeat:true});want=movedDoc(want,'ArrowRight',false);}
+      must(want,await now(t.ed),'after one press and four repeats');
+      need(t.ed,'undo').click();
+      must(t.doc,await now(t.ed),'after one Undo');
+      need(t.ed,'undo').click();
+      return diff(t.blank,await now(t.ed));
+    });
+    /* Undo with the mouse while the key is still down: the step the hold was adding to is gone,
+       and what the hold moves after that has to be a step again, not work with no step under it */
+    await check(item,'cut','Undo in the middle of a hold: what is left of the hold is a step of its own',async function(){
+      var t=await fresh(),want=t.doc,n;
+      pressKey(t.ed,'ArrowDown');
+      for(n=0;n<2;n++)pressKey(t.ed,'ArrowDown',{repeat:true});
+      need(t.ed,'undo').click();
+      must(t.doc,await now(t.ed),'after Undo in the middle of the hold');
+      for(n=0;n<2;n++){pressKey(t.ed,'ArrowDown',{repeat:true});want=movedDoc(want,'ArrowDown',false);}
+      must(want,await now(t.ed),'after two more repeats of the held key');
+      need(t.ed,'undo').click();
+      return diff(t.doc,await now(t.ed));
+    });
+    await check(item,'apart','two presses are two steps',async function(){
+      var t=await fresh(),one=movedDoc(t.doc,'ArrowUp',false);
+      pressKey(t.ed,'ArrowUp');pressKey(t.ed,'ArrowUp');
+      must(movedDoc(one,'ArrowUp',false),await now(t.ed),'after two presses');
+      need(t.ed,'undo').click();
+      must(one,await now(t.ed),'after one Undo');
+      need(t.ed,'undo').click();
+      return diff(t.doc,await now(t.ed));
+    });
+  }
+
+  if(item.kind==='text'){
+    var out=need(ed,'out');
+    /* each check lets a text be built first, then moves the drawing and asks again */
+    await check(item,'copy','Copy',async function(){
+      must(doc,copyText(ed),'Copy before the press');
+      var want=movedDoc(doc,'ArrowLeft',false);
+      pressKey(ed,'ArrowLeft');doc=await now(ed);
+      return diff(want,copyText(ed));
+    });
+    await check(item,'save','Save File',async function(){
+      var want=movedDoc(await now(ed),'ArrowDown',true);
+      pressKey(ed,'ArrowDown',{shift:true});doc=await now(ed);
+      return diff(want,doc);
+    });
+    if(item.seen)await check(item,'box','the box, left alone for a moment',async function(){
+      copyText(ed);   /* the box is up to date here */
+      var want=movedDoc(await now(ed),'ArrowUp',false);
+      pressKey(ed,'ArrowUp');doc=await now(ed);
+      function there(){try{return !diff(want,JSON.parse(out.value)).length;}catch(e){return false;}}
+      await until(there,2000,'two seconds after the drawing was moved the box still does not show it');
+      return [];
+    });
+    await check(item,'autosave','an autosave follows, and a reload brings the moved drawing back',async function(){
+      var store=makeStorage(),t=await fresh(null,store);
+      /* everything up to here is written first, so the write seen next can only be the press's */
+      await until(function(){return savesIn(store)>0;},4000,'no autosave under '+KEY+' within 4 s of a file being opened');
+      await sleep(600);
+      var n=savesIn(store),want=movedDoc(t.doc,'ArrowRight',false);
+      pressKey(t.ed,'ArrowRight');
+      await until(function(){return savesIn(store)>n;},4000,'no autosave under '+KEY+' within 4 s of an arrow key that moved the drawing');
+      must(want,await now(t.ed),'after ArrowRight');
+      await closeEditor(t.ed);
+      return diff(want,await now(await editor(store)));
+    });
+  }
+
+  if(item.kind==='idle'){
+    var MODS=[{},{shift:true}];
+    /* every arrow, plain and with Shift, in a place where it must move nothing: the editor may
+       not take the key either */
+    function none(e,where_,more,field){
+      keys.forEach(function(k){MODS.forEach(function(m){
+        var how={shift:m.shift};Object.keys(more||{}).forEach(function(x){how[x]=more[x];});
+        if(pressKey(e,k,how,field))throw new Error('the editor took '+(how.meta?'Cmd+':'')+(how.ctrl?'Ctrl+':'')+(how.alt?'Alt+':'')+(how.shift?'Shift+':'')+k+' '+where_);
+      });});
+    }
+    /* A step added to Undo would be the first to come back. `top` is what one Undo has to give
+       when nothing was added: the sprite the editor started with, or what a named step undid. */
+    async function still(t,want,top,when){
+      must(want,await now(t.ed),when);
+      need(t.ed,'undo').click();
+      return diff(top,await now(t.ed));
+    }
+    await check(item,'field','while a field has the keyboard',async function(){
+      var custom=ed.doc.querySelector('.gbtn.custom[contenteditable]');
+      if(!custom)throw new Error('the editor has no Custom cell that takes typing; the self-test presses the keys in one');
+      [['in the ID field',need(ed,'sid')],['in the JSON box',need(ed,'out')],['in a cell of the Custom row',custom]].forEach(function(f){none(ed,f[0],null,f[1]);});
+      return still(s,doc,s.blank,'after the arrows were pressed in the ID field, the JSON box and a Custom cell');
+    });
+    await check(item,'modifiers','with Cmd, Ctrl or Alt',async function(){
+      var t=await fresh();
+      [{meta:true},{ctrl:true},{alt:true}].forEach(function(m){none(t.ed,'although it is the browser\'s',m);});
+      return still(t,t.doc,t.blank,'after the arrows were pressed with Cmd, Ctrl and Alt');
+    });
+    await check(item,'playing','during playback',async function(){
+      var t=await fresh(),play=need(t.ed,'play');
+      play.click();
+      if(!play.classList.contains('on'))throw new Error('playback did not start, so this case did not test what it says');
+      try{none(t.ed,'during playback');}
+      finally{need(t.ed,'stop').click();}
+      return still(t,t.doc,t.blank,'after the arrows were pressed during playback');
+    });
+    /* the overlay of the first visit, opened again by its link at the foot of the page */
+    await check(item,'overlay','under the first-visit overlay',async function(){
+      var t=await fresh(),onb=need(t.ed,'onb');
+      need(t.ed,'link-onboarding').click();
+      if(onb.hidden)throw new Error('the overlay did not open, so this case did not test what it says');
+      try{none(t.ed,'under the first-visit overlay');}
+      finally{pressKey(t.ed,'Escape');}
+      if(!onb.hidden)throw new Error('Escape did not close the overlay');
+      return still(t,t.doc,t.blank,'after the arrows were pressed under the overlay');
+    });
+    await check(item,'stroke','with a stroke still held',async function(){
+      var t=await fresh();
+      pickGlyph(t.ed);
+      pressCell(t.ed,emptyCell(t.ed));
+      var held=copyText(t.ed);
+      try{none(t.ed,'while the mouse was down on the canvas');must(held,copyText(t.ed),'Copy, with the stroke still held');}
+      finally{releaseMouse(t.ed);}
+      return diff(held,await now(t.ed));
+    });
+    /* one cell marked with the mouse in Select, then an arrow: the cell travels, the frame stays */
+    await check(item,'selection','with a marquee, the selected block travels and the frame stays',async function(){
+      var t=await fresh(),rows=activeRows(t.doc),at=null;
+      for(var y=0;y<rows.length&&!at;y++)for(var x=0;x<rows[y].length-1&&!at;x++)if(rows[y][x]!==' '&&rows[y][x+1]===' ')at={x:x,y:y};
+      if(!at)throw new Error('the open frame has no cell with ink and an empty cell to its right');
+      need(t.ed,'select').click();
+      var cell=t.ed.doc.querySelector('#grid .cell[data-x="'+at.x+'"][data-y="'+at.y+'"]');
+      cell.dispatchEvent(new t.ed.w.MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1}));
+      t.ed.doc.dispatchEvent(new t.ed.w.MouseEvent('mouseup',{bubbles:true,button:0}));
+      pressKey(t.ed,'ArrowRight');
+      var want=JSON.parse(JSON.stringify(t.doc)),f=want.frames[want.active];
+      Object.keys(f).forEach(function(k){
+        var r=Array.from(f[k][at.y]);r[at.x+1]=r[at.x];r[at.x]=' ';f[k][at.y]=r.join('');
+      });
+      want.glyphs=f.glyphs;want.colors=f.colors;want.accent_mask=f.accent_mask;
+      return diff(want,await now(t.ed));
+    });
+    await check(item,'nothing','a frame with no ink: nothing to move, no step',async function(){
+      var t=await fresh();
+      need(t.ed,'clear').click();
+      var cleared=await now(t.ed);
+      if(cleared.frames[cleared.active].glyphs.join('').trim())throw new Error('Clear left ink in the open frame, so this case did not test what it says');
+      keys.forEach(function(k){if(pressKey(t.ed,k))throw new Error('the editor took '+k+' although the open frame is empty and nothing moved');});
+      /* the step Undo takes back is Clear's own */
+      return still(t,cleared,t.doc,'after the arrows were pressed on an empty frame');
+    });
+    await check(item,'taken','a press that moves the drawing is not the page\'s as well',async function(){
+      var t=await fresh();
+      if(!pressKey(t.ed,'ArrowDown'))throw new Error('the drawing moved and the key was left to the page as well: the page scrolls by it');
+      if(!pressKey(t.ed,'ArrowRight',{shift:true}))throw new Error('every frame moved and Shift+ArrowRight was left to the page as well');
+      return [];
+    });
+  }
+});}
+
 /* ============================================================
    6. The page
    ============================================================ */
@@ -1250,6 +1574,9 @@ async function runCases(){
 
   g=group('The text of the sprite after work by hand');
   for(i=0;i<(cases.box||[]).length;i++)if(wanted(cases.box[i]))await runBox(cases.box[i],g,base,other);
+
+  g=group('The arrow keys with nothing selected: the drawing moves');
+  for(i=0;i<(cases.shift||[]).length;i++)if(wanted(cases.shift[i]))await runShift(cases.shift[i],g,{base:base,other:other});
 }
 
 async function run(){

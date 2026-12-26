@@ -8,6 +8,7 @@
     "from: 2 on a case means it is for an editor that has Compact save. The page asks the editor which autosave key it writes; one still on 'v1' (index.html until the next promotion) is not given the case, and its count stays what it was.",
     "refusals: text the editor must refuse, leaving the open sprite as it was and no step in Undo.",
     "box: what Copy, Save File and the JSON box hand out after work done by hand. 'kind' is the story: 'follows' (a cell is drawn, then each of them is asked), 'typed' (a sprite is typed into the box while the editor owes it a newer text), 'button' (the box's button after a change the box has not caught up with). 'seen' is what the editor is told about its JSON box: true = on screen, false = out of sight, as on an ordinary screen while drawing; left out, the browser's own answer.",
+    "shift: the arrow keys with nothing selected, which move the drawing a cell a press: the open frame, or with Shift every frame; what leaves on one side comes back in on the other. 'kind' is the story: 'moves' (which way, and once round the canvas), 'frames' (which frames move), 'undo' (what a press is to Undo), 'text' (what Copy, Save File, the JSON box and the autosave hand out afterwards), 'idle' (where the keys are left alone). The expected sprite is worked out by the page from the rows of the file, not asked of the editor. Each case starts with the check 'alive', one arrow pressed in an editor of its own; where that moves nothing the editor does not have the feature and the rest of the case is not run. 'file' is 'base' or 'other' (the default).",
     "known: a defect that is reported and not fixed. The check still runs and still fails; the page says so in words instead of turning red. 'target' limits it to lab or index. When the defect is fixed the page says 'fixed': delete the entry.",
     "To add a file: put it in files/, write its expected result beside it (read it, do not copy it from the editor blindly), add an entry here with a one-line 'source' saying where the file came from."
   ],
@@ -272,6 +273,48 @@
       "source": "The frame rate is changed, which redraws nothing, and the button is pressed.",
       "known": [
         {"check": "import", "target": "index", "why": "index.html brings the box up to date only when the canvas is redrawn, and decides between Import and Update by comparing the box with the sprite. After a change that redraws nothing (the frame rate, a new paint) the box holds the text from before, the button still reads Import, and pressing it loads that older text back over the change instead of asking for a file. Fixed in lab.html by Lazy JSON: only what a person put into the box counts as pasted."}
+      ]
+    }
+  ],
+  "shift": [
+    {
+      "id": "shift-frame", "kind": "moves",
+      "title": "An arrow key moves the open frame by one cell, and nothing is lost at the edge",
+      "source": "files/v3-hero.json is opened: 12 by 5 cells, three frames, the second one open. Each arrow is pressed once, then there and back, then as many times as the canvas is wide and high, which has to bring every cell home. The last check reads the cells of the canvas itself.",
+      "known": [
+        {"check": "alive", "target": "index", "why": "index.html does not have Shift frame yet: there the arrow keys with nothing selected move nothing (they scroll the page, as they always did). The feature is in lab.html and comes to production with the next promotion; until then the rest of this case is not run. The day the page says fixed here, delete the entry."}
+      ]
+    },
+    {
+      "id": "shift-frames", "kind": "frames",
+      "title": "A plain arrow moves the open frame, Shift with an arrow moves every frame",
+      "source": "files/v3-hero.json for the first two checks. For the third files/v4-today.json, whose second frame is empty: with it open a plain arrow has nothing to move and is not taken, and Shift still moves the two frames that have a drawing.",
+      "known": [
+        {"check": "alive", "target": "index", "why": "index.html does not have Shift frame yet: there the arrow keys with nothing selected move nothing (they scroll the page, as they always did). The feature is in lab.html and comes to production with the next promotion; until then the rest of this case is not run. The day the page says fixed here, delete the entry."}
+      ]
+    },
+    {
+      "id": "shift-undo", "kind": "undo",
+      "title": "A press is one step of Undo, whatever it moved",
+      "source": "files/v3-hero.json, a new editor for each check. The file was opened by one step, so after the Undo that takes the press back one more Undo has to give the sprite the editor started with: a press that left two steps, or none, shows there. A held key is the press and four repeats of it, as a keyboard sends them; in one check Undo is clicked while the key is still down.",
+      "known": [
+        {"check": "alive", "target": "index", "why": "index.html does not have Shift frame yet: there the arrow keys with nothing selected move nothing (they scroll the page, as they always did). The feature is in lab.html and comes to production with the next promotion; until then the rest of this case is not run. The day the page says fixed here, delete the entry."}
+      ]
+    },
+    {
+      "id": "shift-text", "kind": "text", "seen": true,
+      "title": "After a press Copy, Save File, the JSON box and the autosave hand out the moved drawing",
+      "source": "files/v3-hero.json with the JSON box on screen. Before each press the text is asked for once, so that the editor has built it and has to notice it is behind. The last check waits for the autosave the press has to schedule, leaves the page and starts again from storage.",
+      "known": [
+        {"check": "alive", "target": "index", "why": "index.html does not have Shift frame yet: there the arrow keys with nothing selected move nothing (they scroll the page, as they always did). The feature is in lab.html and comes to production with the next promotion; until then the rest of this case is not run. The day the page says fixed here, delete the entry."}
+      ]
+    },
+    {
+      "id": "shift-idle", "kind": "idle",
+      "title": "Where the arrow keys are left alone",
+      "source": "files/v3-hero.json. Every arrow, plain and with Shift, is pressed in the ID field, the JSON box and a cell of the Custom row; with Cmd, Ctrl and Alt; during playback; under the first-visit overlay; with the mouse still down on the canvas. The sprite has to stay as it was, no step may be added to Undo, and the editor may not take the key from the page. With a marquee the selected block travels as before. A cleared frame has nothing to move. And a press that does move the drawing has to be taken, or the page scrolls under it.",
+      "known": [
+        {"check": "alive", "target": "index", "why": "index.html does not have Shift frame yet: there the arrow keys with nothing selected move nothing (they scroll the page, as they always did). The feature is in lab.html and comes to production with the next promotion; until then the rest of this case is not run. The day the page says fixed here, delete the entry."}
       ]
     }
   ],
