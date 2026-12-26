@@ -7,6 +7,7 @@
     "large: sprites too big to keep as files; the page draws them from width, height and frames, on the fields of 'plain'. 'tabs' instead of 'frames' is one sprite a tab, a frame count each; 'over' adds that many frames to the last tab after the reload, and by then the autosave has to be refused and said.",
     "from: 2 on a case means it is for an editor that has Compact save. The page asks the editor which autosave key it writes; one still on 'v1' (index.html until the next promotion) is not given the case, and its count stays what it was.",
     "refusals: text the editor must refuse, leaving the open sprite as it was and no step in Undo.",
+    "box: what Copy, Save File and the JSON box hand out after work done by hand. 'kind' is the story: 'follows' (a cell is drawn, then each of them is asked), 'typed' (a sprite is typed into the box while the editor owes it a newer text), 'button' (the box's button after a change the box has not caught up with). 'seen' is what the editor is told about its JSON box: true = on screen, false = out of sight, as on an ordinary screen while drawing; left out, the browser's own answer.",
     "known: a defect that is reported and not fixed. The check still runs and still fails; the page says so in words instead of turning red. 'target' limits it to lab or index. When the defect is fixed the page says 'fixed': delete the entry.",
     "To add a file: put it in files/, write its expected result beside it (read it, do not copy it from the editor blindly), add an entry here with a one-line 'source' saying where the file came from."
   ],
@@ -247,6 +248,31 @@
       "source": "The same, with the 64 by 64 sprite. The old value is rewritten small, the new one is refused all the same, and the old value has to be put back byte for byte: left in the new shape under the old key, an older build could not read it. Nothing under the new key, the note shown, and a reload brings back the three tabs of the old value.",
       "file": "autosave/autosave-today.json", "expected": "autosave/autosave-today.expected.json",
       "room": 15000, "taken": false, "grow": {"width": 64, "height": 64, "frames": 2}, "fits": false
+    }
+  ],
+  "box": [
+    {
+      "id": "box-in-sight", "kind": "follows", "seen": true,
+      "title": "With the JSON box on screen: Copy, Save File and the box give the sprite as it stands",
+      "source": "files/v4-today.json is opened, which builds the text. Then, for each check, one more cell is drawn by hand and the text is asked for again."
+    },
+    {
+      "id": "box-out-of-sight", "kind": "follows", "seen": false,
+      "title": "With the JSON box out of sight: Copy, Save File and the box give the sprite as it stands",
+      "source": "The same, with the editor told that its JSON box is below the screen, where it is on an ordinary screen while drawing."
+    },
+    {
+      "id": "box-typed", "kind": "typed", "seen": true,
+      "title": "Text typed into the JSON box stays until it is used",
+      "source": "A cell is drawn, and at once files/v3-hero.json is typed into the box. Then 0.7 s of nothing, the pointer, the keyboard, and the button."
+    },
+    {
+      "id": "box-button", "kind": "button",
+      "title": "The button of the JSON box opens a file unless something was put into the box",
+      "source": "The frame rate is changed, which redraws nothing, and the button is pressed.",
+      "known": [
+        {"check": "import", "target": "index", "why": "index.html brings the box up to date only when the canvas is redrawn, and decides between Import and Update by comparing the box with the sprite. After a change that redraws nothing (the frame rate, a new paint) the box holds the text from before, the button still reads Import, and pressing it loads that older text back over the change instead of asking for a file. Fixed in lab.html by Lazy JSON: only what a person put into the box counts as pasted."}
+      ]
     }
   ],
   "refusals": [

@@ -1619,6 +1619,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     frameEl.style.setProperty('--grid-line',gridLineFor(frameEl));
   }
   function render(){
+    outStale();   /* whatever is about to be drawn, the JSON text built before it is no longer the sprite's; said first, so that a redraw that fails half way has still said it */
     var d=D();
     var g=ui.playing?d.frames[ui.playIdx]:curGrid();
     paintCells(ui.selBuf?overlayBuf(g):g);     /* show the floating selection on top while moving */
@@ -1628,7 +1629,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     $('filled').style.setProperty('--fillbg', d.bgOn?d.bgColor:'transparent');
     positionSelRect();
     positionPxMark();   /* what is under the mark may just have changed, and with it which way it steps */
-    if(!ui.drawing&&!ui.playing&&!ui.selMoving&&!ui.sideDrag)updateOut();   /* keep the JSON box in sync (skip mid-gesture/playback) */
+    if(!ui.drawing&&!ui.playing&&!ui.selMoving&&!ui.sideDrag)updateOut();   /* the sprite has come to rest (skip mid-gesture/playback) */
   }
   /* a shallow copy of g with the floating selection buffer stamped at selPos (non-blank cells only) */
   function overlayBuf(g){
@@ -2409,7 +2410,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     var name=free.length?free[Math.floor(Math.random()*free.length)]:('Paint '+(pal.length+1));
     var color=hslHex(farthestHue(pal.map(function(p){return hueOf(p.color);})),60,62);
     pal.push({k:k,name:name,color:color});
-    renderPaints();selectLayer(k);scheduleSave();
+    renderPaints();selectLayer(k);outSettle();scheduleSave();   /* the palette is in the JSON, and nothing here redraws the canvas */
   }
   /* Deletes the paint you have selected, the way the trash in Frames deletes the frame you are on -
      except that the four originals are not on offer, so this only ever removes a paint the user
@@ -2897,7 +2898,7 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     downloadBlob(new Blob([out.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}),spriteName()+'.txt');
   }
   function doExport(){
-    if(ui.exportType==='json'){var t=exportJSON();$('out').value=t;downloadBlob(new Blob([t],{type:'application/json'}),spriteName()+'.json');}
+    if(ui.exportType==='json')downloadBlob(new Blob([outTake()],{type:'application/json'}),spriteName()+'.json');
     else if(ui.exportType==='txt')exportTXT();
     else if(ui.exportType==='svg')exportSVG();
     else if(ui.exportType==='png')exportPNG();
@@ -3549,19 +3550,84 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
      zero. Ask whether the number is a number, then clamp it; 0 now lands on 1, as typing it means. */
   $('fps').addEventListener('change',function(){
     var raw=parseFloat($('fps').value),v=isFinite(raw)?Math.max(1,Math.min(60,Math.round(raw))):D().fps;
-    D().fps=v;$('fps').value=v;if(ui.playing){stop();play();}scheduleSave();});
+    D().fps=v;$('fps').value=v;if(ui.playing){stop();play();}outSettle();scheduleSave();});   /* fps is in the JSON too */
 
   /* export */
   document.querySelectorAll('[data-type]').forEach(function(b){b.onclick=function(){setExportType(b.dataset.type);};});
   document.querySelectorAll('[data-s]').forEach(function(b){b.onclick=function(){ui.scale=+b.dataset.s;refreshScale();};});
   $('export').onclick=doExport;
 
-  /* The box mirrors the live sprite JSON, so Copy works at any time. Its second button is
-     "Import" (opens the file picker) until you paste something different into the box — then it
-     becomes "Update" and applies what you pasted. */
-  function updateOut(){if(ui.playing)return;$('out').value=exportJSON();refreshIoBtn();scheduleSave();syncScale();}
-  function ioPasted(){var v=$('out').value.trim();return !!v&&v!==exportJSON();}
+  /* The box shows the sprite's JSON, and Copy, Save File and Export hand out the same text. Its
+     second button is "Import" (opens the file picker) until you put something of your own into
+     the box - then it becomes "Update" and applies it.
+     The text is built when someone needs it, and once for each state of the sprite. It used to be
+     built twice at the end of every stroke - for the box, and once more to ask whether the box
+     held something pasted - and written into the box, where the browser lays all of it out: a
+     third of a second on the largest sprite, under the hand, for a text that sits more than a
+     screen below the canvas. A glyph drawn for the first time paid that up to twenty times at
+     its first cell (the Custom row moves along a cell at a time, and every cell reports a change).
+     Now a change only says that the text is behind. It is built, and put in the box:
+     - at once for whoever asks: Copy, Update, a pointer or a finger arriving on the box,
+       something dragged over it, the box scrolling towards the screen. Save File and Export
+       are handed the text at once too; they have no use for the box and do not write it;
+     - at once, as it always was, while the box has the keyboard or holds text of the person's
+       own (that text was replaced by the next change before, and still is: at the change,
+       never later by a timer);
+     - after a pause in the work, while the box is on screen with nobody in it;
+     - not at all while the box is out of sight, where nobody can read it.
+     outText   the text as last built; null from the moment the sprite changes.
+     outIn     the box holds outText. If not: an older text of the editor's, or the person's.
+     outTheirs the box holds what a person typed or pasted, or a file that is being read.
+     outSeen   the box is on screen or about to be; true where the browser cannot say.
+     outT      the pause, running. It always is while the box is in sight with an older text of
+               the editor's in it: that is what keeps a text nobody asked for from staying old. */
+  var outEl=$('out'),outText=null,outIn=false,outTheirs=false,outSeen=true,outT=0,OUT_PAUSE=400;
+  /* under a stroke and during playback the box stands still, as it always has */
+  function outBusy(){return ui.playing||dragInFlight();}
+  function outArm(){clearTimeout(outT);outT=setTimeout(outPause,OUT_PAUSE);}
+  /* The sprite is no longer what the text says. Called for everything that is drawn, so nothing
+     that can be on the canvas is ever handed out as an older text. */
+  function outStale(){outText=null;outIn=false;if(!outT&&outSeen)outArm();}
+  function exportText(){if(outText===null)outText=exportJSON();return outText;}
+  /* the text goes into the box, and the box is the editor's again */
+  function outFill(){
+    var t=exportText();
+    if(!outIn){outEl.value=t;outIn=true;}
+    outTheirs=false;
+    clearTimeout(outT);outT=0;
+    refreshIoBtn();
+    return t;
+  }
+  /* where the box has to be right at every change, as it was before */
+  function outLive(){return outTheirs||document.activeElement===outEl;}
+  /* Save File and Export need the text, not the box (laying the box out costs several times
+     what building the text does): the box is left to whoever comes to it, or to the pause. */
+  function outTake(){return outLive()?outFill():exportText();}
+  /* Someone has come to the box, or the pause is over. Text of the person's own is not replaced
+     from here; a stroke or playback is waited out, a pause at a time. */
+  function outWanted(){
+    if(outIn||outTheirs)return;
+    if(!outBusy())outFill();
+    else if(!outT)outArm();
+  }
+  function outPause(){outT=0;if(outSeen)outWanted();}
+  /* the sprite has changed and come to rest */
+  function outSettle(){
+    outStale();
+    if(outBusy())return;
+    if(outLive())outFill();
+    else if(outSeen)outArm();   /* the pause starts over at the last change */
+  }
+  function updateOut(){if(ui.playing){outStale();return;}outSettle();scheduleSave();syncScale();}
+  /* Pasted is what the person put in the box, when it is not the sprite as it stands. A text the
+     editor wrote there itself never counts, however far behind it is: read as "pasted", an old
+     text of the sprite's own was loaded back over the work done since by a button that still
+     said Import. */
+  function ioPasted(){if(!outTheirs)return false;var v=outEl.value.trim();return !!v&&v!==exportText();}
+  var ioWas=null;
   function refreshIoBtn(){var b=$('load'),pasted=ioPasted();
+    if(pasted===ioWas)return;   /* measuring the pair makes the browser lay the page out: only when the name changes */
+    ioWas=pasted;
     b.querySelector('.lbl').textContent=pasted?'Update':'Import';
     b.title=pasted?'Load the JSON pasted into the box':'Open a sprite JSON file from your computer';
     sizeExport();}
@@ -3578,19 +3644,28 @@ try{if(localStorage.getItem('blockmode:lab:theme')==='dark')document.documentEle
     if(acts&&window.ResizeObserver)new ResizeObserver(sizeExport).observe(acts);
     sizeExport();
   })();
-  $('out').addEventListener('input',refreshIoBtn);
+  /* What is typed in the box is the person's from the first character, and nothing that was
+     waiting to be written there is written over it. */
+  outEl.addEventListener('input',function(){outTheirs=true;outIn=false;clearTimeout(outT);outT=0;refreshIoBtn();});
+  ['focusin','mousemove','wheel','touchstart','dragenter'].forEach(function(ev){
+    outEl.parentNode.addEventListener(ev,outWanted,{passive:true});});
+  /* 200px ahead of the screen: at an ordinary size the text is in before the box scrolls in. */
+  if(window.IntersectionObserver)new IntersectionObserver(function(es){
+    outSeen=es[es.length-1].isIntersecting;
+    if(outSeen)outWanted();
+  },{rootMargin:'200px 0px'}).observe(outEl.parentNode);
+  refreshIoBtn();   /* the button's tooltip used to arrive with the first text */
   $('load').onclick=function(){
     if(!ioPasted()){$('loadfile').click();return;}
-    try{loadJSON($('out').value.trim());}catch(e){alert('Invalid sprite JSON');}};
+    try{loadJSON(outEl.value.trim());}catch(e){alert('Invalid sprite JSON');}};
   $('loadfile').addEventListener('change',function(e){var f=e.target.files&&e.target.files[0];if(!f)return;
-    var r=new FileReader();r.onload=function(){$('out').value=r.result;
+    var r=new FileReader();r.onload=function(){outEl.value=r.result;outTheirs=true;outIn=false;   /* a file's text, not the sprite's: if it is refused it stays, to be mended and tried again */
       try{loadJSON(r.result);}catch(err){alert('Invalid sprite JSON');}refreshIoBtn();};
     r.readAsText(f);e.target.value='';});
   /* Row A "File": Import = pick a .json from disk; Save = download this sprite as <id>.json */
   $('himport').onclick=function(){$('loadfile').click();};
-  $('hsave').onclick=function(){var t=exportJSON();$('out').value=t;
-    downloadBlob(new Blob([t],{type:'application/json'}),spriteName()+'.json');};
-  $('copy').onclick=function(){var t=exportJSON();$('out').value=t;refreshIoBtn();if(navigator.clipboard)navigator.clipboard.writeText(t);};
+  $('hsave').onclick=function(){downloadBlob(new Blob([outTake()],{type:'application/json'}),spriteName()+'.json');};
+  $('copy').onclick=function(){var t=outFill();if(navigator.clipboard)navigator.clipboard.writeText(t);};
 
   /* ============================================================
      14b. Autosave — persist ALL tabs to localStorage; survives reload/close.

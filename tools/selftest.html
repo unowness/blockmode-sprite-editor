@@ -10,6 +10,8 @@
 
   Opens the editor in a frame, feeds it the files in tools/selftest/, and compares what the editor
   gives back with what is stored beside each file. Nothing is checked by eye.
+  The last group is about the text itself after work done by hand: what Copy, Save File and the
+  JSON box hand out once a cell has been drawn, and what becomes of text typed into the box.
 
       python3 -m http.server 4610          (from the repository root)
       http://localhost:4610/tools/selftest.html                 the lab
@@ -244,6 +246,25 @@ function prelude(){
     if(this.type==='file'){s.pickers.push(this.id||'');return;}
     return inputClick.call(this);
   };
+  /* Copy ends on the clipboard; the text is kept here, and the person's clipboard is left alone */
+  var board={writeText:function(t){s.copied.push(String(t));return Promise.resolve();},readText:function(){return Promise.resolve('');}};
+  try{Object.defineProperty(navigator,'clipboard',{configurable:true,get:function(){return board;}});}catch(e){}
+  /* The bench is out of sight, and an editor that asks the browser whether a part of it is on
+     screen is told so. A case that is about what the editor does with its JSON box in sight, or
+     out of it, says which ("seen"), and the frame is then given that answer for whatever it asks
+     about. Without "seen" the browser's own answer stands. */
+  if(typeof s.seen==='boolean'&&window.IntersectionObserver){
+    var watched=[];
+    var tell=function(w){w.cb([{target:w.el,isIntersecting:s.seen,intersectionRatio:s.seen?1:0}],w.io);};
+    window.IntersectionObserver=function(cb){
+      var io=this;
+      this.observe=function(el){var w={cb:cb,io:io,el:el};watched.push(w);Promise.resolve().then(function(){tell(w);});};
+      this.unobserve=this.disconnect=function(){};
+      this.takeRecords=function(){return [];};
+    };
+    /* the page scrolls: what was out of sight comes onto the screen, or leaves it */
+    s.scroll=function(seen){s.seen=seen;watched.forEach(tell);};
+  }
   window.addEventListener('error',function(e){s.errors.push(String(e.message||e));});
   document.addEventListener('DOMContentLoaded',function(){s.ready();});
 }
@@ -266,8 +287,9 @@ function prepare(source){
 
 function Refused(why){this.message=why;this.refused=true;}
 
-async function openEditor(storage){
-  var s={storage:storage,dialogs:[],downloads:[],pickers:[],errors:[],refused:null,isolated:false,win:null,ready:null};
+async function openEditor(storage,opts){
+  var s={storage:storage,dialogs:[],downloads:[],pickers:[],copied:[],errors:[],refused:null,isolated:false,win:null,ready:null,
+    seen:opts?opts.seen:undefined};
   var ready=new Promise(function(r){s.ready=r;});
   var frame=document.createElement('iframe');
   frame.tabIndex=-1;
@@ -350,6 +372,60 @@ async function readTabs(ed){
   return {active:open,tabs:docs};
 }
 function said(dialogs){return dialogs.map(function(d){return d.type+': '+d.message;}).join(' | ');}
+/* Work by hand. A cell is pressed and let go the way the mouse does it, with a glyph from the
+   palette; the canvas is the witness of what was drawn, and the text is compared with it. */
+function activeRows(doc){return doc.frames[doc.active].glyphs.map(function(r){return Array.from(r);});}
+/* An empty cell of the canvas as it stands now. Asked again before every stroke: Mirror is on in
+   a new editor, so one press may fill two cells. */
+function emptyCell(ed){
+  need(ed,'grid');
+  var cells=ed.doc.querySelectorAll('#grid .cell');
+  for(var i=0;i<cells.length;i++)if(!cells[i].textContent.trim())return {x:+cells[i].dataset.x,y:+cells[i].dataset.y};
+  throw new Error('the canvas has no empty cell left to draw in');
+}
+function pickGlyph(ed){
+  need(ed,'palette');
+  var b=Array.prototype.filter.call(ed.doc.querySelectorAll('#palette .gbtn'),function(e){return e.textContent.trim().length>0;})[0];
+  if(!b)throw new Error('the palette has no glyph to draw with');
+  b.click();
+}
+function cellName(at){return 'cell '+(at.x+1)+' of row '+(at.y+1);}
+/* The mouse goes down on a cell and stays down; returns the glyph now on the canvas. */
+function pressCell(ed,at){
+  var cell=ed.doc.querySelector('#grid .cell[data-x="'+at.x+'"][data-y="'+at.y+'"]');
+  if(!cell)throw new Error('the canvas has no '+cellName(at)+' to press');
+  var was=cell.textContent;
+  cell.dispatchEvent(new ed.w.MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1}));
+  if(cell.textContent===was){
+    releaseMouse(ed);
+    throw new Error('pressing '+cellName(at)+' drew nothing, so this case did not test what it says');
+  }
+  return cell.textContent;
+}
+function releaseMouse(ed){ed.doc.dispatchEvent(new ed.w.MouseEvent('mouseup',{bubbles:true,button:0}));}
+function drawCell(ed,at){var glyph=pressCell(ed,at);releaseMouse(ed);return glyph;}
+/* `who` handed out a document; the cell just drawn has to be in it */
+function has(doc,at,glyph,who){
+  var got=activeRows(doc)[at.y][at.x];
+  if(got!==glyph)throw new Error(who+' the sprite as it was before the cell was drawn: '+cellName(at)+' is '+JSON.stringify(got)+' there and '+JSON.stringify(glyph)+' on the canvas');
+}
+/* What Copy puts on the clipboard. */
+function copyText(ed){
+  var n=ed.s.copied.length;
+  need(ed,'copy').click();
+  if(ed.s.copied.length!==n+1)throw new Error('Copy put nothing on the clipboard');
+  return JSON.parse(ed.s.copied[n]);
+}
+function boxDoc(ed){
+  var v=need(ed,'out').value;
+  try{return JSON.parse(v);}catch(e){throw new Error('the JSON box does not hold a sprite ('+v.length+' characters in it)');}
+}
+/* The frame rate is part of the file and changing it redraws nothing. */
+function setFps(ed,doc){
+  var f=need(ed,'fps'),v=doc.fps===12?9:12;
+  f.value=v;f.dispatchEvent(new ed.w.Event('change',{bubbles:true}));
+  return v;
+}
 
 /* ============================================================
    4. Comparing two documents as data
@@ -446,7 +522,7 @@ async function guarded(item,group,fn){
   if(group.items.indexOf(item)<0)group.items.push(item);
   item.checks=item.checks||[];
   var open=[];   /* every editor the case starts, so none is left behind */
-  async function editor(storage){var ed=await openEditor(storage);open.push(ed);return ed;}
+  async function editor(storage,opts){var ed=await openEditor(storage,opts);open.push(ed);return ed;}
   try{await fn(editor);}
   catch(e){
     if(e&&e.refused)throw e;
@@ -860,6 +936,24 @@ function runTriggers(item,group,text){return guarded(item,group,async function(e
     keyFitsShape(store);
     return [];
   });
+  /* A cell drawn by hand reaches the editor another way than a file that is opened, and it is
+     what a person does all day. Every write is waited for before the next step, so the one seen
+     last can only be the second cell's. The second is the one that counts: the first cell drawn
+     with a glyph also moves that glyph to the head of the Custom row, which is a change of its
+     own and is saved as one. */
+  await check(item,'stroke','after a cell is drawn',async function(){
+    var store=makeStorage(),ed=await editor(store),n=writes(store);
+    pasteFile(ed,text);
+    await until(function(){return writes(store)>n;},4000,'no autosave under '+KEY+' within 4 s of a file being opened');
+    pickGlyph(ed);
+    n=writes(store);
+    drawCell(ed,emptyCell(ed));
+    await until(function(){return writes(store)>n;},4000,'no autosave under '+KEY+' within 4 s of a cell drawn by hand');
+    n=writes(store);
+    drawCell(ed,emptyCell(ed));
+    await until(function(){return writes(store)>n;},4000,'no autosave under '+KEY+' within 4 s of a second cell drawn with the same glyph');
+    return [];
+  });
 });}
 /* The one thing this page asks of the value itself: the number in the key is the number of the
    shape under it, and under v1 a frame is still a grid of cells. A build finds under its own key
@@ -894,6 +988,120 @@ function runFloating(item,group,text){return guarded(item,group,async function(e
     if(store.getItem(KEY)===null)throw new Error(leftNothing(store));
     return diff(shown,(await saveFile(await editor(store))).data);
   });
+});}
+
+/* ---- work by hand, then the text of the sprite: Copy, Save File, the JSON box ---- */
+/* An editor may build the text when someone needs it instead of at every change, and keep it
+   until the sprite changes. Whoever takes the text then has to get the sprite as it stands, so
+   every check here first lets a text be built (opening a file does that, and so does the check
+   before), changes the sprite by hand and asks again: an editor that hands out the text it kept
+   fails. "kind" says which story is told; "seen" what the editor is told about its JSON box
+   (on screen, out of sight; left out, the browser's own answer, which in this bench is "out"). */
+function runBox(item,group,baseText,otherText){return guarded(item,group,async function(editor){
+  var seen=item.seen,ed=await editor(makeStorage(),{seen:seen});
+  var dialogs=pasteFile(ed,baseText);
+  if(dialogs.length)throw new Error('the editor refused the file ('+said(dialogs)+')');
+  var start=(await saveFile(ed)).data,out=need(ed,'out');
+  pickGlyph(ed);
+
+  if(item.kind==='follows'){
+    await check(item,'copy','Copy',async function(){
+      var cell=emptyCell(ed),glyph=drawCell(ed,cell),doc=copyText(ed);
+      has(doc,cell,glyph,'Copy handed out');
+      return diff(doc,boxDoc(ed),'json box');   /* and Copy leaves that same text in the box */
+    });
+    await check(item,'save','Save File',async function(){
+      var cell=emptyCell(ed),glyph=drawCell(ed,cell),saved=await saveFile(ed);
+      has(saved.data,cell,glyph,'Save File wrote');
+      return [];   /* the file is what is asked of Save File; the box has its own checks below */
+    });
+    await check(item,'box','the box, when the pointer comes to it',async function(){
+      var cell=emptyCell(ed),glyph=drawCell(ed,cell);
+      out.dispatchEvent(new ed.w.MouseEvent('mousemove',{bubbles:true}));
+      has(boxDoc(ed),cell,glyph,'the box still shows');
+      return [];
+    });
+    /* a second finger can press Copy while the first still draws, and so can the keyboard */
+    await check(item,'held','Copy, with the stroke still held',async function(){
+      var cell=emptyCell(ed),glyph=pressCell(ed,cell);
+      try{has(copyText(ed),cell,glyph,'Copy handed out');}
+      finally{releaseMouse(ed);}
+      return [];
+    });
+    if(seen===false)await check(item,'scroll','the box, when it scrolls onto the screen',async function(){
+      if(!ed.s.scroll)throw new Error('not run: this browser has no way of telling a page what is on screen');
+      var cell=emptyCell(ed),glyph=drawCell(ed,cell);
+      ed.s.scroll(true);
+      try{has(boxDoc(ed),cell,glyph,'the box, now on screen, still shows');}
+      finally{ed.s.scroll(false);}
+      return [];
+    });
+    if(seen)await check(item,'pause','the box, left alone for a moment',async function(){
+      var cell=emptyCell(ed),glyph=drawCell(ed,cell);
+      function there(){try{return activeRows(JSON.parse(out.value))[cell.y][cell.x]===glyph;}catch(e){return false;}}
+      await until(there,2000,'two seconds after '+cellName(cell)+' was drawn the box still shows the sprite as it was before');
+      return [];
+    });
+    await check(item,'quiet','a new frame rate, which redraws nothing',async function(){
+      var v=setFps(ed,copyText(ed)),doc=copyText(ed);
+      if(doc.fps!==v)throw new Error('Copy handed out fps '+doc.fps+' after it was set to '+v);
+      var saved=(await saveFile(ed)).data;
+      if(saved.fps!==v)throw new Error('Save File wrote fps '+saved.fps+' after it was set to '+v);
+      return [];
+    });
+    /* the other file: the first one has as many paints as a sprite may have */
+    await check(item,'paint','a new paint, which redraws nothing',async function(){
+      var two=await editor(makeStorage(),{seen:seen});
+      pasteFile(two,otherText);
+      var n=copyText(two).palette.length,add=need(two,'addpaint');
+      if(add.disabled)throw new Error('no paint can be added to this sprite, so this case did not test what it says');
+      add.click();
+      var doc=copyText(two),saved=(await saveFile(two)).data;
+      if(doc.palette.length!==n+1)throw new Error('Copy handed out '+doc.palette.length+' paints after one was added to '+n);
+      if(saved.palette.length!==n+1)throw new Error('Save File wrote '+saved.palette.length+' paints after one was added to '+n);
+      return [];
+    });
+  }
+
+  if(item.kind==='typed'){
+    var stayed=false;
+    await check(item,'kept','still there after a moment, the pointer and the keyboard',async function(){
+      drawCell(ed,emptyCell(ed));   /* from here the editor owes the box a newer text */
+      out.value=otherText;
+      out.dispatchEvent(new ed.w.Event('input',{bubbles:true}));
+      await sleep(700);
+      if(out.value!==otherText)throw new Error('what was typed is gone: the box was rewritten while nothing was being done');
+      out.dispatchEvent(new ed.w.MouseEvent('mousemove',{bubbles:true}));
+      if(out.value!==otherText)throw new Error('what was typed is gone: the box was rewritten when the pointer came to it');
+      out.dispatchEvent(new ed.w.FocusEvent('focusin',{bubbles:true}));
+      if(out.value!==otherText)throw new Error('what was typed is gone: the box was rewritten when it took the keyboard');
+      stayed=true;
+      return [];
+    });
+    await check(item,'update','its button reads Update and loads it',async function(){
+      if(!stayed)throw new Error('not run: what was typed did not stay');
+      var btn=need(ed,'load'),p=ed.s.pickers.length,d=ed.s.dialogs.length;
+      if(!/Update/.test(btn.textContent))throw new Error('with typed text in the box its button reads '+JSON.stringify(btn.textContent.trim()));
+      btn.click();
+      if(ed.s.pickers.length!==p)throw new Error('the button asked for a file instead of loading what was typed');
+      if(ed.s.dialogs.length!==d)throw new Error('the editor refused what was typed ('+said(ed.s.dialogs.slice(d))+')');
+      var fresh=await editor(makeStorage());
+      pasteFile(fresh,otherText);
+      return diff((await saveFile(fresh)).data,(await saveFile(ed)).data);
+    });
+  }
+
+  if(item.kind==='button'){
+    await check(item,'import','opens a file and loads nothing',async function(){
+      var v=setFps(ed,start),p=ed.s.pickers.length;
+      need(ed,'load').click();
+      var fps=(await saveFile(ed)).data.fps;
+      if(ed.s.pickers.length!==p+1)throw new Error('the button did not ask for a file'+
+        (fps!==v?': it loaded the older text in the box back over the change (the frame rate was set to '+v+' and is '+fps+' again)':''));
+      if(fps!==v)throw new Error('the frame rate was set to '+v+' and is '+fps+' after the button was pressed');
+      return [];
+    });
+  }
 });}
 
 /* ============================================================
@@ -1039,6 +1247,9 @@ async function runCases(){
   var undo={id:'undo-open',title:'Opening a file is one step back and one step forward',
     source:'A sprite is open, another file is opened over it, then Undo and Redo.'};
   if(wanted(undo))await runUndo(undo,g,base,other);
+
+  g=group('The text of the sprite after work by hand');
+  for(i=0;i<(cases.box||[]).length;i++)if(wanted(cases.box[i]))await runBox(cases.box[i],g,base,other);
 }
 
 async function run(){
